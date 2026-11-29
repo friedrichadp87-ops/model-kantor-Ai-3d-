@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {\n  decryptProviderSecrets,\n  encryptProviderSecrets,\n  getProviderSecretStatus,\n  PROVIDER_SECRET_KEYS,\n} from './providerSecrets';
+import {
+  decryptProviderSecrets,
+  encryptProviderSecrets,
+  getProviderSecretStatus,
+  PROVIDER_SECRET_KEYS,
+} from './providerSecrets';
 
 const originalKey = process.env.PROVIDER_SECRETS_ENCRYPTION_KEY;
 
