@@ -76,7 +76,7 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
     setError(null);
     setNotice(null);
     try {
-      const response = await apiRequest('/api/youtube/oauth/config', {
+      const response = await youtubeApiRequest('/api/youtube/oauth/config', {
         method: 'POST',
         body: JSON.stringify({ clientId, clientSecret }),
       });
@@ -100,7 +100,7 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
   const connect = async (channelId: ShortsChannelId) => {
     setBusy(channelId); setError(null); setNotice(null);
     try {
-      const response = await apiRequest('/api/youtube/oauth/start', {
+      const response = await youtubeApiRequest('/api/youtube/oauth/start', {
         method: 'POST',
         body: JSON.stringify({ channelId }),
       });
@@ -116,7 +116,7 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
   const update = async (channel: ChannelConnection, patch: Partial<ChannelConnection>) => {
     setBusy(channel.channelId); setError(null); setNotice(null);
     try {
-      const response = await apiRequest('/api/youtube/connections/config', {
+      const response = await youtubeApiRequest('/api/youtube/connections/config', {
         method: 'POST',
         body: JSON.stringify({ channelId: channel.channelId, ...patch }),
       });
@@ -133,7 +133,7 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
     if (!window.confirm('Putuskan koneksi YouTube untuk channel ini? Agen tidak dapat mengunggah lagi sampai akun dihubungkan ulang.')) return;
     setBusy(channelId); setError(null);
     try {
-      const response = await apiRequest('/api/youtube/connections/disconnect', {
+      const response = await youtubeApiRequest('/api/youtube/connections/disconnect', {
         method: 'POST',
         body: JSON.stringify({ channelId }),
       });
