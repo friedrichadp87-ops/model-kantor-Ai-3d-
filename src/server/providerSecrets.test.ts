@@ -5,6 +5,7 @@ import {
   encodeProviderSecretMap,
   getProviderSecretStatus,
   PROVIDER_SECRET_KEYS,
+  saveProviderSecrets,
   validateProviderSecretInput,
 } from './providerSecrets';
 
@@ -53,4 +54,59 @@ test('account key map is a plain Firestore map with only supported provider slot
     GEMINI_API_KEY: 'AIza-account-only-key',
     ELEVENLABS_API_KEY: 'eleven-account-only-key',
   });
+});
+
+
+test('saveProviderSecrets writes keys to the authenticated account Firestore document', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalProjectId = process.env.FIREBASE_PROJECT_ID;
+  const calls: Array<{ url: string; method: string; authorization: string; body?: string }> = [];
+  process.env.FIREBASE_PROJECT_ID = 'kantor-ai-agent-creator';
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = String(init?.method ?? 'GET').toUpperCase();
+    const headers = new Headers(init?.headers);
+    calls.push({
+      url,
+      method,
+      authorization: headers.get('authorization') ?? '',
+      body: typeof init?.body === 'string' ? init.body : undefined,
+    });
+    if (method === 'GET') return new Response(null, { status: 404 });
+    if (method === 'PATCH') return new Response(JSON.stringify({ name: 'apiKeys' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    return new Response(null, { status: 405 });
+  }) as typeof fetch;
+
+  try {
+    const saved = await saveProviderSecrets(
+      'test-google-owner-uid',
+      'test-firebase-id-token',
+      {
+        GEMINI_API_KEY: 'AIza-account-test-key',
+        ELEVENLABS_API_KEY: 'eleven-account-test-key',
+      }
+    );
+
+    assert.deepEqual(saved, {
+      GEMINI_API_KEY: 'AIza-account-test-key',
+      ELEVENLABS_API_KEY: 'eleven-account-test-key',
+    });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].method, 'GET');
+    assert.equal(calls[1].method, 'PATCH');
+    assert.ok(calls.every((call) => call.authorization === 'Bearer test-firebase-id-token'));
+    assert.ok(calls.every((call) => call.url.includes('/users/test-google-owner-uid/providerSecrets/apiKeys')));
+    const patchBody = JSON.parse(calls[1].body ?? '{}') as {
+      fields?: { apiKeys?: { mapValue?: { fields?: Record<string, { stringValue?: string }> } } };
+    };
+    assert.equal(patchBody.fields?.apiKeys?.mapValue?.fields?.GEMINI_API_KEY?.stringValue, 'AIza-account-test-key');
+    assert.equal(patchBody.fields?.apiKeys?.mapValue?.fields?.ELEVENLABS_API_KEY?.stringValue, 'eleven-account-test-key');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalProjectId === undefined) delete process.env.FIREBASE_PROJECT_ID;
+    else process.env.FIREBASE_PROJECT_ID = originalProjectId;
+  }
 });
