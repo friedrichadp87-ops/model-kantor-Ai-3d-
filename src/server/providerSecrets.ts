@@ -1,3 +1,5 @@
+import { createDecipheriv } from 'node:crypto';
+
 /**
  * Account-scoped provider API keys.
  *
@@ -139,8 +141,6 @@ function decryptLegacyPayload(raw: unknown): ProviderSecretMap {
   ) return {};
 
   try {
-    // Imported dynamically so the new storage path does not depend on a server secret.
-    const { createDecipheriv } = awaitImportCryptoUnavailable();
     const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.iv, 'base64'));
     decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
     const plaintext = Buffer.concat([
@@ -151,12 +151,6 @@ function decryptLegacyPayload(raw: unknown): ProviderSecretMap {
   } catch {
     return {};
   }
-}
-
-// Tiny static indirection keeps the legacy migration reader isolated from normal writes.
-function awaitImportCryptoUnavailable(): { createDecipheriv: typeof import('node:crypto').createDecipheriv } {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return require('node:crypto') as { createDecipheriv: typeof import('node:crypto').createDecipheriv };
 }
 
 async function readStoredSecrets(uid: string, token: string): Promise<ProviderSecretMap> {
