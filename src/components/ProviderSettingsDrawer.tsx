@@ -980,13 +980,12 @@ export function ProviderSettingsDrawer({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold">Perutean 3 Kunci API per Lantai &amp; Channel YouTube</h3>
                 <span className={`font-mono text-[10px] ${mutedText}`}>
-                  Netlify Env / AI Studio Secrets
+                  Penyimpanan akun Firestore
                 </span>
               </div>
               <p className={`mt-1 text-[11px] leading-relaxed ${mutedText}`}>
-                Setiap lantai (13 agen AI) otomatis memakai 1 kunci API Gemini &amp; ElevenLabs khusus
-                channel lantai tersebut untuk seluruh perintah di lantai itu. Jika slot khusus lantai
-                kosong, server otomatis memakai kunci global.
+                Setiap lantai otomatis memakai kunci khusus yang Anda masukkan di API Key Manager.
+                Bila kunci khusus lantai belum diisi, aplikasi memakai kunci utama/global.
               </p>
               <div className={`mt-2 divide-y rounded-md border text-[11px] ${subtleBorder}`}>
                 {(serverStatus?.channelRouting ?? []).map((slot) => (
@@ -1000,7 +999,7 @@ export function ProviderSettingsDrawer({
                         {slot.channelLabel}
                       </p>
                       <p className={`truncate font-mono text-[10px] ${mutedText}`}>
-                        {slot.geminiEnvVar} · {slot.elevenLabsEnvVar}
+                        API Key akun · Gemini &amp; ElevenLabs
                       </p>
                     </div>
                     <div className="flex items-center gap-2 text-[11px] font-medium">
