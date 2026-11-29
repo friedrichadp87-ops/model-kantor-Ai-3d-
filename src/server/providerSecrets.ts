@@ -1,14 +1,9 @@
-import { createDecipheriv } from 'node:crypto';
-
 /**
  * Account-scoped provider API keys.
  *
  * New values are stored in the signed-in Google user's private Firestore document.
  * Firestore encrypts stored data at rest and Security Rules restrict this document
  * to its owner. The application never returns key values to the browser after save.
- *
- * Legacy AES-GCM payloads are read only when the old optional server key is still
- * configured, so existing installations can migrate by saving the keys again.
  */
 
 export const PROVIDER_SECRET_KEYS = [
@@ -36,14 +31,6 @@ interface FirestoreValue {
 
 interface FirestoreDocument {
   fields?: Record<string, FirestoreValue>;
-}
-
-interface LegacyEncryptedEnvelope {
-  version: 1;
-  algorithm: 'aes-256-gcm';
-  iv: string;
-  tag: string;
-  ciphertext: string;
 }
 
 const cache = new Map<string, { expiresAt: number; secrets: ProviderSecretMap }>();
@@ -126,33 +113,6 @@ async function firestoreRequest(uid: string, token: string, init: RequestInit): 
   });
 }
 
-function decryptLegacyPayload(raw: unknown): ProviderSecretMap {
-  const encodedKey = (process.env.PROVIDER_SECRETS_ENCRYPTION_KEY ?? '').trim();
-  if (!encodedKey) return {};
-  const key = Buffer.from(encodedKey, 'base64');
-  if (key.length !== 32 || !raw || typeof raw !== 'object') return {};
-  const envelope = raw as Partial<LegacyEncryptedEnvelope>;
-  if (
-    envelope.version !== 1 ||
-    envelope.algorithm !== 'aes-256-gcm' ||
-    typeof envelope.iv !== 'string' ||
-    typeof envelope.tag !== 'string' ||
-    typeof envelope.ciphertext !== 'string'
-  ) return {};
-
-  try {
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.iv, 'base64'));
-    decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-    const plaintext = Buffer.concat([
-      decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
-      decipher.final(),
-    ]).toString('utf8');
-    return cleanSecretMap(JSON.parse(plaintext));
-  } catch {
-    return {};
-  }
-}
-
 async function readStoredSecrets(uid: string, token: string): Promise<ProviderSecretMap> {
   const response = await firestoreRequest(uid, token, { method: 'GET' });
   if (response.status === 404) return {};
@@ -168,19 +128,7 @@ async function readStoredSecrets(uid: string, token: string): Promise<ProviderSe
   const raw = (await response.json()) as FirestoreDocument;
   const fields = raw.fields ?? {};
   const apiKeys = fields.apiKeys?.mapValue?.fields;
-  if (apiKeys) return decodeProviderSecretMap(apiKeys);
-
-  // Backward compatibility for a previous AES-GCM document. Re-saving from the
-  // new API Key Manager migrates it to the simpler owner-locked map format.
-  const legacyPayload = fields.encryptedPayload?.stringValue;
-  if (legacyPayload) {
-    try {
-      return decryptLegacyPayload(JSON.parse(legacyPayload));
-    } catch {
-      return {};
-    }
-  }
-  return {};
+  return decodeProviderSecretMap(apiKeys);
 }
 
 async function writeStoredSecrets(uid: string, token: string, secrets: ProviderSecretMap): Promise<void> {
