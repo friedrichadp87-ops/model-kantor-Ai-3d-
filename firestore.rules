@@ -895,6 +895,1343 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function validYoutubeOAuthClientConfig(data) {
+      return hasKeys(
+          data,
+          ['clientId', 'clientSecret', 'updatedAt'],
+          ['clientId', 'clientSecret', 'updatedAt']
+        )
+        && data.clientId is string
+        && data.clientId.matches(
+          '^[0-9]+-[A-Za-z0-9_-]+\\\\.apps\\\\.googleusercontent\\\\.com
+
+    function validOffice3dWorkspaceSettings(data, uid) {
+      return hasKeys(
+          data,
+          ['ownerUid', 'channelTemplates', 'providerConfig', 'updatedAt'],
+          ['ownerUid', 'channelTemplates', 'providerConfig', 'updatedAt']
+        )
+        && data.ownerUid == uid
+        && data.channelTemplates is map
+        && data.channelTemplates.keys().hasOnly([
+          'bible-stories-3d',
+          'daily-faith-inspiration',
+          'bible-facts-mysteries'
+        ])
+        && data.providerConfig is map
+        && hasKeys(
+          data.providerConfig,
+          ['llmRouting', 'ollama', 'gemini', 'elevenlabs'],
+          [
+            'llmRouting', 'ollama', 'gemini', 'elevenlabs',
+            'voiceProvider', 'edgeTts', 'ollamaDevices', 'activeOllamaDeviceId'
+          ]
+        )
+        && data.providerConfig.llmRouting in ['auto', 'ollama', 'gemini']
+        && (!('voiceProvider' in data.providerConfig)
+          || data.providerConfig.voiceProvider in ['edge-tts', 'elevenlabs'])
+        && (!('edgeTts' in data.providerConfig) || (
+          data.providerConfig.edgeTts is map
+          && hasKeys(
+            data.providerConfig.edgeTts,
+            ['workerUrl', 'voice', 'rate', 'pitch'],
+            ['workerUrl', 'voice', 'rate', 'pitch']
+          )
+          && data.providerConfig.edgeTts.workerUrl is string
+          && data.providerConfig.edgeTts.workerUrl.size() <= 512
+          && data.providerConfig.edgeTts.voice in [
+            'id-ID-ArdiNeural', 'id-ID-GadisNeural',
+            'en-US-AndrewNeural', 'en-US-AriaNeural'
+          ]
+          && data.providerConfig.edgeTts.rate is string
+          && data.providerConfig.edgeTts.rate.size() <= 8
+          && data.providerConfig.edgeTts.pitch is string
+          && data.providerConfig.edgeTts.pitch.size() <= 8
+        ))
+        && (!('ollamaDevices' in data.providerConfig) || (
+          data.providerConfig.ollamaDevices is list
+          && data.providerConfig.ollamaDevices.size() <= 12
+        ))
+        && (!('activeOllamaDeviceId' in data.providerConfig)
+          || data.providerConfig.activeOllamaDeviceId == null
+          || (
+            data.providerConfig.activeOllamaDeviceId is string
+            && data.providerConfig.activeOllamaDeviceId.size() <= 80
+          ))
+        && data.providerConfig.ollama is map
+        && hasKeys(
+          data.providerConfig.ollama,
+          ['enabled', 'baseUrl', 'model', 'connectionMode'],
+          ['enabled', 'baseUrl', 'model', 'connectionMode']
+        )
+        && data.providerConfig.ollama.enabled is bool
+        && data.providerConfig.ollama.baseUrl is string
+        && data.providerConfig.ollama.baseUrl.size() <= 256
+        && data.providerConfig.ollama.model is string
+        && data.providerConfig.ollama.model.size() <= 120
+        && data.providerConfig.ollama.connectionMode in ['proxy', 'browser']
+        && data.providerConfig.gemini is map
+        && hasKeys(
+          data.providerConfig.gemini,
+          ['textModel'],
+          ['textModel']
+        )
+        && data.providerConfig.gemini.textModel in [
+          'gemini-4-hydrogen', 'gemini-3.1-flash-lite'
+        ]
+        && data.providerConfig.elevenlabs is map
+        && hasKeys(
+          data.providerConfig.elevenlabs,
+          [
+            'enabled', 'voiceId', 'voiceName',
+            'modelId', 'stability', 'similarityBoost'
+          ],
+          [
+            'enabled', 'voiceId', 'voiceName',
+            'modelId', 'stability', 'similarityBoost'
+          ]
+        )
+        && data.providerConfig.elevenlabs.enabled is bool
+        && data.providerConfig.elevenlabs.voiceId is string
+        && data.providerConfig.elevenlabs.voiceId.size() <= 120
+        && data.providerConfig.elevenlabs.voiceName is string
+        && data.providerConfig.elevenlabs.voiceName.size() <= 120
+        && data.providerConfig.elevenlabs.modelId in [
+          'eleven_multilingual_v2',
+          'eleven_flash_v2_5',
+          'eleven_turbo_v2_5'
+        ]
+        && data.providerConfig.elevenlabs.stability is number
+        && data.providerConfig.elevenlabs.stability >= 0
+        && data.providerConfig.elevenlabs.stability <= 1
+        && data.providerConfig.elevenlabs.similarityBoost is number
+        && data.providerConfig.elevenlabs.similarityBoost >= 0
+        && data.providerConfig.elevenlabs.similarityBoost <= 1
+        && data.updatedAt is string
+        && data.updatedAt.size() > 0
+        && data.updatedAt.size() <= 64;
+    }
+
+    function validOffice3dShortsQueueItem(data, uid, itemId) {
+      return hasKeys(
+          data,
+          [
+            'id', 'ownerUid', 'channelId', 'title',
+            'bibleReference', 'durationSeconds', 'notes',
+            'stage', 'guardianStatus', 'updatedAt'
+          ],
+          [
+            'id', 'ownerUid', 'channelId', 'title',
+            'bibleReference', 'durationSeconds', 'notes',
+            'stage', 'guardianStatus', 'updatedAt'
+          ]
+        )
+        && data.id == itemId
+        && data.id is string
+        && data.id.size() > 0
+        && data.id.size() <= 120
+        && data.ownerUid == uid
+        && validChannelId(data.channelId)
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.bibleReference is string
+        && data.bibleReference.size() <= 160
+        && data.durationSeconds is int
+        && data.durationSeconds in [30, 45, 60]
+        && data.notes is string
+        && data.notes.size() <= 800
+        && data.stage in [
+          'Ide', 'Dalam Produksi',
+          'Siap Publikasi', 'Sudah Terbit (manual)'
+        ]
+        && data.guardianStatus in [
+          'LULUS', 'PERLU REVISI', 'DITOLAK', 'BELUM DICEK'
+        ]
+        && data.updatedAt is string
+        && data.updatedAt.size() > 0
+        && data.updatedAt.size() <= 64;
+    }
+
+    function validOffice3dAgentTask(data, uid, taskId) {
+      return hasKeys(
+          data,
+          [
+            'id', 'ownerUid', 'agentId', 'prompt',
+            'output', 'error', 'status', 'createdAt', 'completedAt'
+          ],
+          [
+            'id', 'ownerUid', 'agentId', 'prompt',
+            'output', 'error', 'status', 'createdAt', 'completedAt'
+          ]
+        )
+        && data.id == taskId
+        && data.id is string
+        && data.id.size() > 0
+        && data.id.size() <= 120
+        && data.ownerUid == uid
+        && data.agentId in [
+          'ceo', 'trend-researcher', 'bible-researcher',
+          'scriptwriter', 'theological-guardian',
+          'pastoral-checker', 'storyboard-artist',
+          'visual-curator', 'video-composer', 'voice-artist',
+          'video-editor', 'seo-publisher', 'community-prayer'
+        ]
+        && data.prompt is string
+        && data.prompt.size() > 0
+        && data.prompt.size() <= 2000
+        && data.output is string
+        && data.output.size() <= 12000
+        && data.error is string
+        && data.error.size() <= 500
+        && data.status in ['running', 'completed', 'error']
+        && data.createdAt is string
+        && data.createdAt.size() > 0
+        && data.createdAt.size() <= 64
+        && data.completedAt is string
+        && data.completedAt.size() <= 64;
+    }
+
+    // ------------------------------------------------------------
+    // USER PROFILE
+    // ------------------------------------------------------------
+
+    match /users/{uid} {
+      allow get: if isGoogleOwner(uid);
+      allow list: if false;
+
+      allow create: if isGoogleOwner(uid)
+        && validProfile(request.resource.data, uid)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validProfile(request.resource.data, uid)
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // EXISTING PRODUCTION QUEUE
+    // ------------------------------------------------------------
+
+    match /users/{uid}/jobs/{jobId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validJob(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validJob(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'channelId', 'format', 'status',
+          'targetDate', 'notes', 'updatedAt'
+        ]);
+
+      allow delete: if isGoogleOwner(uid);
+    }
+
+    // ------------------------------------------------------------
+    // OWNER SETTINGS
+    // Added youtubeWorker without removing existing settings.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/settings/{settingId} {
+      allow read: if isGoogleOwner(uid)
+        && settingId in [
+          'office',
+          'automation',
+          'youtubeOAuth',
+          'youtubeWorker'
+        ];
+
+      allow create, update: if isGoogleOwner(uid)
+        && settingId == 'office'
+        && validOfficeSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow create, update: if isGoogleOwner(uid)
+        && settingId == 'automation'
+        && validAutomationSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow create, update: if isGoogleOwner(uid)
+        && settingId == 'youtubeOAuth'
+        && validYoutubeOAuthSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      // NEW: Desktop Client ID + local Worker URL.
+      allow create, update: if isGoogleOwner(uid)
+        && settingId == 'youtubeWorker'
+        && validYoutubeWorkerSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // YOUTUBE CHANNEL METADATA
+    // No OAuth secrets or tokens may be stored here.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/channels/{channelId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validChannel(request.resource.data, channelId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validChannel(request.resource.data, channelId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // CONTENT RECORDS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/contents/{contentId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validContent(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validContent(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // WINDOWS PRODUCTION WORKER TASK QUEUE
+    // ------------------------------------------------------------
+
+    match /users/{uid}/productionTasks/{taskId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validProductionTask(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validProductionTask(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // AI AGENT EXECUTION RECORDS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/agentRuns/{runId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validAgentRun(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && resource.data.status in ['queued', 'running', 'paused']
+        && validAgentRun(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.agentId == resource.data.agentId
+        && request.resource.data.taskType == resource.data.taskType
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // APPEND-ONLY ACTIVITY LOGS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/activityLogs/{logId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validActivityLog(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // YOUTUBE UPLOAD LEDGER
+    // ------------------------------------------------------------
+
+    match /users/{uid}/uploads/{uploadId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validUpload(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.status in [
+          'uploaded', 'processing', 'scheduled', 'published'
+        ];
+
+      allow update: if isGoogleOwner(uid)
+        && validUpload(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.channelId == resource.data.channelId
+        && request.resource.data.youtubeChannelId == resource.data.youtubeChannelId
+        && request.resource.data.youtubeVideoId == resource.data.youtubeVideoId
+        && request.resource.data.uploadedAt == resource.data.uploadedAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'privacyStatus', 'publishedAt',
+          'lastCheckedAt', 'viewCount', 'likeCount',
+          'commentCount', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // REPORTS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/reports/{reportId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validReport(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.generatedAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // YOUTUBE ANALYTICS SNAPSHOTS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/analyticsSnapshots/{snapshotId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validAnalyticsSnapshot(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validAnalyticsSnapshot(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.channelId == resource.data.channelId
+        && request.resource.data.youtubeChannelId == resource.data.youtubeChannelId
+        && request.resource.data.snapshotDate == resource.data.snapshotDate
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // CONTENT ASSETS
+    // Actual media files remain on local storage / Worker.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/contentAssets/{assetId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validAsset(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // PUBLICATION SCHEDULE
+    // ------------------------------------------------------------
+
+    match /users/{uid}/schedules/{scheduleId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validSchedule(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validSchedule(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // WINDOWS WORKER STATUS
+    // No machine passwords or secrets are stored here.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/workerStatus/{workerId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validWorkerStatus(request.resource.data)
+        && request.resource.data.lastSeenAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validWorkerStatus(request.resource.data)
+        && request.resource.data.lastSeenAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // BIBLE SERIES GENERATOR
+    // ------------------------------------------------------------
+
+    match /users/{uid}/bibleSeries/{seriesId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validBibleSeries(request.resource.data, seriesId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validBibleSeries(request.resource.data, seriesId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    match /users/{uid}/bibleEpisodes/{episodeId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validBibleEpisode(request.resource.data, episodeId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validBibleEpisode(request.resource.data, episodeId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // PRIVATE PROVIDER API KEYS
+    // Owner-only Firestore map. Google sign-in owner may read/write own keys only.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/providerSecrets/{docId} {
+      allow read: if isGoogleOwner(uid)
+        && docId in ['apiKeys', 'youtubeOAuth'];
+
+      allow create, update: if isGoogleOwner(uid) && (
+        (docId == 'apiKeys' && validProviderSecretVault(request.resource.data)) ||
+        (docId == 'youtubeOAuth' && validYoutubeOAuthClientConfig(request.resource.data))
+      );
+
+      allow delete: if isGoogleOwner(uid)
+        && docId in ['apiKeys', 'youtubeOAuth'];
+    }
+
+    // ------------------------------------------------------------
+    // YOUTUBE OAUTH CONNECTIONS & UPLOAD HISTORY
+    // All records are private to the Google account owner. Refresh tokens
+    // remain encrypted by the backend before they are stored in Firestore.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/youtubeConnections/{channelId} {
+      allow read, create, update, delete: if isGoogleOwner(uid)
+        && channelId in [
+          'daily-faith-inspiration',
+          'bible-stories-3d',
+          'bible-facts-mysteries'
+        ];
+    }
+
+    match /users/{uid}/youtubeUploads/{videoId} {
+      allow read, create, update: if isGoogleOwner(uid)
+        && videoId.matches('^[A-Za-z0-9_-]{6,32}
+
+    // ------------------------------------------------------------
+    // KANTOR AI 3D — WORKSPACE SETTINGS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/workspace/{docId} {
+      allow read: if isGoogleOwner(uid)
+        && docId == 'settings';
+
+      allow create, update: if isGoogleOwner(uid)
+        && docId == 'settings'
+        && validOffice3dWorkspaceSettings(request.resource.data, uid);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // KANTOR AI 3D — SHORTS QUEUE
+    // ------------------------------------------------------------
+
+    match /users/{uid}/shortsQueue/{itemId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create, update: if isGoogleOwner(uid)
+        && validOffice3dShortsQueueItem(
+          request.resource.data, uid, itemId
+        );
+
+      allow delete: if isGoogleOwner(uid);
+    }
+
+    // ------------------------------------------------------------
+    // KANTOR AI 3D — AI AGENT TASKS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/agentTasks/{taskId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validOffice3dAgentTask(
+          request.resource.data, uid, taskId
+        );
+
+      allow update: if isGoogleOwner(uid)
+        && validOffice3dAgentTask(
+          request.resource.data, uid, taskId
+        )
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.agentId == resource.data.agentId;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // DEFAULT DENY
+    // Every future collection must be explicitly added above.
+    // ------------------------------------------------------------
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+        )
+        && data.clientSecret is string
+        && data.clientSecret.size() >= 16
+        && data.clientSecret.size() <= 512
+        && data.updatedAt is timestamp;
+    }
+
+    function validOffice3dWorkspaceSettings(data, uid) {
+      return hasKeys(
+          data,
+          ['ownerUid', 'channelTemplates', 'providerConfig', 'updatedAt'],
+          ['ownerUid', 'channelTemplates', 'providerConfig', 'updatedAt']
+        )
+        && data.ownerUid == uid
+        && data.channelTemplates is map
+        && data.channelTemplates.keys().hasOnly([
+          'bible-stories-3d',
+          'daily-faith-inspiration',
+          'bible-facts-mysteries'
+        ])
+        && data.providerConfig is map
+        && hasKeys(
+          data.providerConfig,
+          ['llmRouting', 'ollama', 'gemini', 'elevenlabs'],
+          [
+            'llmRouting', 'ollama', 'gemini', 'elevenlabs',
+            'voiceProvider', 'edgeTts', 'ollamaDevices', 'activeOllamaDeviceId'
+          ]
+        )
+        && data.providerConfig.llmRouting in ['auto', 'ollama', 'gemini']
+        && (!('voiceProvider' in data.providerConfig)
+          || data.providerConfig.voiceProvider in ['edge-tts', 'elevenlabs'])
+        && (!('edgeTts' in data.providerConfig) || (
+          data.providerConfig.edgeTts is map
+          && hasKeys(
+            data.providerConfig.edgeTts,
+            ['workerUrl', 'voice', 'rate', 'pitch'],
+            ['workerUrl', 'voice', 'rate', 'pitch']
+          )
+          && data.providerConfig.edgeTts.workerUrl is string
+          && data.providerConfig.edgeTts.workerUrl.size() <= 512
+          && data.providerConfig.edgeTts.voice in [
+            'id-ID-ArdiNeural', 'id-ID-GadisNeural',
+            'en-US-AndrewNeural', 'en-US-AriaNeural'
+          ]
+          && data.providerConfig.edgeTts.rate is string
+          && data.providerConfig.edgeTts.rate.size() <= 8
+          && data.providerConfig.edgeTts.pitch is string
+          && data.providerConfig.edgeTts.pitch.size() <= 8
+        ))
+        && (!('ollamaDevices' in data.providerConfig) || (
+          data.providerConfig.ollamaDevices is list
+          && data.providerConfig.ollamaDevices.size() <= 12
+        ))
+        && (!('activeOllamaDeviceId' in data.providerConfig)
+          || data.providerConfig.activeOllamaDeviceId == null
+          || (
+            data.providerConfig.activeOllamaDeviceId is string
+            && data.providerConfig.activeOllamaDeviceId.size() <= 80
+          ))
+        && data.providerConfig.ollama is map
+        && hasKeys(
+          data.providerConfig.ollama,
+          ['enabled', 'baseUrl', 'model', 'connectionMode'],
+          ['enabled', 'baseUrl', 'model', 'connectionMode']
+        )
+        && data.providerConfig.ollama.enabled is bool
+        && data.providerConfig.ollama.baseUrl is string
+        && data.providerConfig.ollama.baseUrl.size() <= 256
+        && data.providerConfig.ollama.model is string
+        && data.providerConfig.ollama.model.size() <= 120
+        && data.providerConfig.ollama.connectionMode in ['proxy', 'browser']
+        && data.providerConfig.gemini is map
+        && hasKeys(
+          data.providerConfig.gemini,
+          ['textModel'],
+          ['textModel']
+        )
+        && data.providerConfig.gemini.textModel in [
+          'gemini-4-hydrogen', 'gemini-3.1-flash-lite'
+        ]
+        && data.providerConfig.elevenlabs is map
+        && hasKeys(
+          data.providerConfig.elevenlabs,
+          [
+            'enabled', 'voiceId', 'voiceName',
+            'modelId', 'stability', 'similarityBoost'
+          ],
+          [
+            'enabled', 'voiceId', 'voiceName',
+            'modelId', 'stability', 'similarityBoost'
+          ]
+        )
+        && data.providerConfig.elevenlabs.enabled is bool
+        && data.providerConfig.elevenlabs.voiceId is string
+        && data.providerConfig.elevenlabs.voiceId.size() <= 120
+        && data.providerConfig.elevenlabs.voiceName is string
+        && data.providerConfig.elevenlabs.voiceName.size() <= 120
+        && data.providerConfig.elevenlabs.modelId in [
+          'eleven_multilingual_v2',
+          'eleven_flash_v2_5',
+          'eleven_turbo_v2_5'
+        ]
+        && data.providerConfig.elevenlabs.stability is number
+        && data.providerConfig.elevenlabs.stability >= 0
+        && data.providerConfig.elevenlabs.stability <= 1
+        && data.providerConfig.elevenlabs.similarityBoost is number
+        && data.providerConfig.elevenlabs.similarityBoost >= 0
+        && data.providerConfig.elevenlabs.similarityBoost <= 1
+        && data.updatedAt is string
+        && data.updatedAt.size() > 0
+        && data.updatedAt.size() <= 64;
+    }
+
+    function validOffice3dShortsQueueItem(data, uid, itemId) {
+      return hasKeys(
+          data,
+          [
+            'id', 'ownerUid', 'channelId', 'title',
+            'bibleReference', 'durationSeconds', 'notes',
+            'stage', 'guardianStatus', 'updatedAt'
+          ],
+          [
+            'id', 'ownerUid', 'channelId', 'title',
+            'bibleReference', 'durationSeconds', 'notes',
+            'stage', 'guardianStatus', 'updatedAt'
+          ]
+        )
+        && data.id == itemId
+        && data.id is string
+        && data.id.size() > 0
+        && data.id.size() <= 120
+        && data.ownerUid == uid
+        && validChannelId(data.channelId)
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.bibleReference is string
+        && data.bibleReference.size() <= 160
+        && data.durationSeconds is int
+        && data.durationSeconds in [30, 45, 60]
+        && data.notes is string
+        && data.notes.size() <= 800
+        && data.stage in [
+          'Ide', 'Dalam Produksi',
+          'Siap Publikasi', 'Sudah Terbit (manual)'
+        ]
+        && data.guardianStatus in [
+          'LULUS', 'PERLU REVISI', 'DITOLAK', 'BELUM DICEK'
+        ]
+        && data.updatedAt is string
+        && data.updatedAt.size() > 0
+        && data.updatedAt.size() <= 64;
+    }
+
+    function validOffice3dAgentTask(data, uid, taskId) {
+      return hasKeys(
+          data,
+          [
+            'id', 'ownerUid', 'agentId', 'prompt',
+            'output', 'error', 'status', 'createdAt', 'completedAt'
+          ],
+          [
+            'id', 'ownerUid', 'agentId', 'prompt',
+            'output', 'error', 'status', 'createdAt', 'completedAt'
+          ]
+        )
+        && data.id == taskId
+        && data.id is string
+        && data.id.size() > 0
+        && data.id.size() <= 120
+        && data.ownerUid == uid
+        && data.agentId in [
+          'ceo', 'trend-researcher', 'bible-researcher',
+          'scriptwriter', 'theological-guardian',
+          'pastoral-checker', 'storyboard-artist',
+          'visual-curator', 'video-composer', 'voice-artist',
+          'video-editor', 'seo-publisher', 'community-prayer'
+        ]
+        && data.prompt is string
+        && data.prompt.size() > 0
+        && data.prompt.size() <= 2000
+        && data.output is string
+        && data.output.size() <= 12000
+        && data.error is string
+        && data.error.size() <= 500
+        && data.status in ['running', 'completed', 'error']
+        && data.createdAt is string
+        && data.createdAt.size() > 0
+        && data.createdAt.size() <= 64
+        && data.completedAt is string
+        && data.completedAt.size() <= 64;
+    }
+
+    // ------------------------------------------------------------
+    // USER PROFILE
+    // ------------------------------------------------------------
+
+    match /users/{uid} {
+      allow get: if isGoogleOwner(uid);
+      allow list: if false;
+
+      allow create: if isGoogleOwner(uid)
+        && validProfile(request.resource.data, uid)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validProfile(request.resource.data, uid)
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // EXISTING PRODUCTION QUEUE
+    // ------------------------------------------------------------
+
+    match /users/{uid}/jobs/{jobId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validJob(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validJob(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'channelId', 'format', 'status',
+          'targetDate', 'notes', 'updatedAt'
+        ]);
+
+      allow delete: if isGoogleOwner(uid);
+    }
+
+    // ------------------------------------------------------------
+    // OWNER SETTINGS
+    // Added youtubeWorker without removing existing settings.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/settings/{settingId} {
+      allow read: if isGoogleOwner(uid)
+        && settingId in [
+          'office',
+          'automation',
+          'youtubeOAuth',
+          'youtubeWorker'
+        ];
+
+      allow create, update: if isGoogleOwner(uid)
+        && settingId == 'office'
+        && validOfficeSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow create, update: if isGoogleOwner(uid)
+        && settingId == 'automation'
+        && validAutomationSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow create, update: if isGoogleOwner(uid)
+        && settingId == 'youtubeOAuth'
+        && validYoutubeOAuthSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      // NEW: Desktop Client ID + local Worker URL.
+      allow create, update: if isGoogleOwner(uid)
+        && settingId == 'youtubeWorker'
+        && validYoutubeWorkerSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // YOUTUBE CHANNEL METADATA
+    // No OAuth secrets or tokens may be stored here.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/channels/{channelId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validChannel(request.resource.data, channelId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validChannel(request.resource.data, channelId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // CONTENT RECORDS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/contents/{contentId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validContent(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validContent(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // WINDOWS PRODUCTION WORKER TASK QUEUE
+    // ------------------------------------------------------------
+
+    match /users/{uid}/productionTasks/{taskId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validProductionTask(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validProductionTask(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // AI AGENT EXECUTION RECORDS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/agentRuns/{runId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validAgentRun(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && resource.data.status in ['queued', 'running', 'paused']
+        && validAgentRun(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.agentId == resource.data.agentId
+        && request.resource.data.taskType == resource.data.taskType
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // APPEND-ONLY ACTIVITY LOGS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/activityLogs/{logId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validActivityLog(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // YOUTUBE UPLOAD LEDGER
+    // ------------------------------------------------------------
+
+    match /users/{uid}/uploads/{uploadId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validUpload(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.status in [
+          'uploaded', 'processing', 'scheduled', 'published'
+        ];
+
+      allow update: if isGoogleOwner(uid)
+        && validUpload(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.channelId == resource.data.channelId
+        && request.resource.data.youtubeChannelId == resource.data.youtubeChannelId
+        && request.resource.data.youtubeVideoId == resource.data.youtubeVideoId
+        && request.resource.data.uploadedAt == resource.data.uploadedAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'privacyStatus', 'publishedAt',
+          'lastCheckedAt', 'viewCount', 'likeCount',
+          'commentCount', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // REPORTS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/reports/{reportId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validReport(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.generatedAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // YOUTUBE ANALYTICS SNAPSHOTS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/analyticsSnapshots/{snapshotId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validAnalyticsSnapshot(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validAnalyticsSnapshot(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.channelId == resource.data.channelId
+        && request.resource.data.youtubeChannelId == resource.data.youtubeChannelId
+        && request.resource.data.snapshotDate == resource.data.snapshotDate
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // CONTENT ASSETS
+    // Actual media files remain on local storage / Worker.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/contentAssets/{assetId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validAsset(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // PUBLICATION SCHEDULE
+    // ------------------------------------------------------------
+
+    match /users/{uid}/schedules/{scheduleId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validSchedule(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validSchedule(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // WINDOWS WORKER STATUS
+    // No machine passwords or secrets are stored here.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/workerStatus/{workerId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validWorkerStatus(request.resource.data)
+        && request.resource.data.lastSeenAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validWorkerStatus(request.resource.data)
+        && request.resource.data.lastSeenAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // BIBLE SERIES GENERATOR
+    // ------------------------------------------------------------
+
+    match /users/{uid}/bibleSeries/{seriesId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validBibleSeries(request.resource.data, seriesId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validBibleSeries(request.resource.data, seriesId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    match /users/{uid}/bibleEpisodes/{episodeId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validBibleEpisode(request.resource.data, episodeId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isGoogleOwner(uid)
+        && validBibleEpisode(request.resource.data, episodeId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // PRIVATE PROVIDER API KEYS
+    // Owner-only Firestore map. Google sign-in owner may read/write own keys only.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/providerSecrets/{docId} {
+      allow read: if isGoogleOwner(uid) && docId == 'apiKeys';
+
+      allow create, update: if isGoogleOwner(uid)
+        && docId == 'apiKeys'
+        && validProviderSecretVault(request.resource.data);
+
+      allow delete: if isGoogleOwner(uid) && docId == 'apiKeys';
+    }
+
+    // ------------------------------------------------------------
+    // KANTOR AI 3D — WORKSPACE SETTINGS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/workspace/{docId} {
+      allow read: if isGoogleOwner(uid)
+        && docId == 'settings';
+
+      allow create, update: if isGoogleOwner(uid)
+        && docId == 'settings'
+        && validOffice3dWorkspaceSettings(request.resource.data, uid);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // KANTOR AI 3D — SHORTS QUEUE
+    // ------------------------------------------------------------
+
+    match /users/{uid}/shortsQueue/{itemId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create, update: if isGoogleOwner(uid)
+        && validOffice3dShortsQueueItem(
+          request.resource.data, uid, itemId
+        );
+
+      allow delete: if isGoogleOwner(uid);
+    }
+
+    // ------------------------------------------------------------
+    // KANTOR AI 3D — AI AGENT TASKS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/agentTasks/{taskId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validOffice3dAgentTask(
+          request.resource.data, uid, taskId
+        );
+
+      allow update: if isGoogleOwner(uid)
+        && validOffice3dAgentTask(
+          request.resource.data, uid, taskId
+        )
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.agentId == resource.data.agentId;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // DEFAULT DENY
+    // Every future collection must be explicitly added above.
+    // ------------------------------------------------------------
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // KANTOR AI 3D — WORKSPACE SETTINGS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/workspace/{docId} {
+      allow read: if isGoogleOwner(uid)
+        && docId == 'settings';
+
+      allow create, update: if isGoogleOwner(uid)
+        && docId == 'settings'
+        && validOffice3dWorkspaceSettings(request.resource.data, uid);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // KANTOR AI 3D — SHORTS QUEUE
+    // ------------------------------------------------------------
+
+    match /users/{uid}/shortsQueue/{itemId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create, update: if isGoogleOwner(uid)
+        && validOffice3dShortsQueueItem(
+          request.resource.data, uid, itemId
+        );
+
+      allow delete: if isGoogleOwner(uid);
+    }
+
+    // ------------------------------------------------------------
+    // KANTOR AI 3D — AI AGENT TASKS
+    // ------------------------------------------------------------
+
+    match /users/{uid}/agentTasks/{taskId} {
+      allow read: if isGoogleOwner(uid);
+
+      allow create: if isGoogleOwner(uid)
+        && validOffice3dAgentTask(
+          request.resource.data, uid, taskId
+        );
+
+      allow update: if isGoogleOwner(uid)
+        && validOffice3dAgentTask(
+          request.resource.data, uid, taskId
+        )
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.agentId == resource.data.agentId;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // DEFAULT DENY
+    // Every future collection must be explicitly added above.
+    // ------------------------------------------------------------
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+        )
+        && data.clientSecret is string
+        && data.clientSecret.size() >= 16
+        && data.clientSecret.size() <= 512
+        && data.updatedAt is timestamp;
+    }
+
     function validOffice3dWorkspaceSettings(data, uid) {
       return hasKeys(
           data,
