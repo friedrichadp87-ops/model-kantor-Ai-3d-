@@ -25,10 +25,24 @@ const CHANNELS: Array<{ id: ShortsChannelId; name: string; hint: string }> = [
   { id: 'bible-facts-mysteries', name: 'Bible Facts & Mysteries', hint: 'Lantai 3' },
 ];
 
+async function youtubeApiRequest(path: string, init: RequestInit = {}): Promise<Response> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login Kantor AI sudah berakhir. Silakan masuk kembali.');
+  const token = await user.getIdToken();
+  return fetch(path, {
+    ...init,
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      ...(init.headers ?? {}),
+    },
+  });
+}
+
 export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPanelProps) {
   const isDark = lighting === 'malam';
   const [configured, setConfigured] = useState(false);
-  const [redirectUri, setRedirectUri] = useState('');
+  const [redirectUri, setRedirectUri] = useState(() => window.location.origin + '/');
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
   const [showClientSecret, setShowClientSecret] = useState(false);
@@ -40,24 +54,10 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
   const panel = isDark ? 'border-slate-700 bg-slate-900/70' : 'border-slate-200 bg-white';
   const muted = isDark ? 'text-slate-400' : 'text-slate-600';
 
-  const apiRequest = async (path: string, init: RequestInit = {}): Promise<Response> => {
-    const user = auth.currentUser;
-    if (!user) throw new Error('Sesi login Kantor AI sudah berakhir. Silakan masuk kembali.');
-    const token = await user.getIdToken();
-    return fetch(path, {
-      ...init,
-      headers: {
-        Authorization: 'Bearer ' + token,
-        'Content-Type': 'application/json',
-        ...(init.headers ?? {}),
-      },
-    });
-  };
-
   const refresh = useCallback(async () => {
     if (!signedIn) return;
     try {
-      const response = await apiRequest('/api/youtube/status', { cache: 'no-store' });
+      const response = await youtubeApiRequest('/api/youtube/status', { cache: 'no-store' });
       const data = await response.json() as { configured?: boolean; channels?: ChannelConnection[]; redirectUri?: string; error?: string };
       if (!response.ok) throw new Error(data.error || 'Gagal memeriksa koneksi YouTube.');
       setConfigured(data.configured === true);
@@ -175,7 +175,7 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
                 onChange={(event) => setClientId(event.target.value)}
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="123456789-....apps.googleusercontent.com"
+                placeholder={configured ? "Client ID sudah tersimpan · isi untuk mengganti" : "123456789-....apps.googleusercontent.com"}
                 className={`mt-1 w-full rounded-md border px-2 py-2 text-xs ${panel}`}
               />
             </label>
