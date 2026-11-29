@@ -2099,10 +2099,9 @@ export function ProductionOrchestratorDrawer({
                       Perutean 3 Kunci API Terpisah per Channel YouTube
                     </h3>
                     <p className={`mt-1 text-xs leading-relaxed ${mutedText}`}>
-                      Setiap akun/channel YouTube memiliki slot variabel rahasia sendiri di server
-                      (<strong>Settings &gt; Secrets</strong>) sehingga pemakaian kuota Gemini &amp;
-                      ElevenLabs terpisah rapi dan tidak pernah dikirim ke browser. Jika slot khusus
-                      channel belum diisi, server otomatis memakai kunci global.
+                      Masukkan semua kunci melalui Pengaturan → API Key Manager. Setiap lantai
+                      memakai kunci khusus miliknya; jika belum diisi, aplikasi memakai kunci
+                      utama/global yang tersimpan pada akun Google Anda.
                     </p>
                   </div>
                 </div>
@@ -2128,7 +2127,7 @@ export function ProductionOrchestratorDrawer({
                     </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div className={`rounded-md border px-2.5 py-2 ${subtleBorder}`}>
-                        <p className="font-mono text-[11px] font-semibold">{slot.geminiEnvVar}</p>
+                        <p className="text-[11px] font-semibold">Gemini · Kunci Lantai {slot.floorId}</p>
                         <p
                           className={`mt-0.5 text-[11px] ${
                             slot.geminiSource === 'dedicated'
@@ -2143,14 +2142,12 @@ export function ProductionOrchestratorDrawer({
                           {slot.geminiSource === 'dedicated'
                             ? 'Aktif memakai kunci khusus channel'
                             : slot.geminiSource === 'fallback_global'
-                            ? 'Memakai GEMINI_API_KEY global (fallback)'
-                            : 'Belum terpasang di Settings > Secrets'}
+                            ? 'Memakai kunci Gemini utama/global'
+                            : 'Belum diisi di API Key Manager'}
                         </p>
                       </div>
                       <div className={`rounded-md border px-2.5 py-2 ${subtleBorder}`}>
-                        <p className="font-mono text-[11px] font-semibold">
-                          {slot.elevenLabsEnvVar}
-                        </p>
+                        <p className="text-[11px] font-semibold">ElevenLabs · Kunci Lantai {slot.floorId}</p>
                         <p
                           className={`mt-0.5 text-[11px] ${
                             slot.elevenLabsSource === 'dedicated'
@@ -2165,8 +2162,8 @@ export function ProductionOrchestratorDrawer({
                           {slot.elevenLabsSource === 'dedicated'
                             ? 'Aktif memakai kunci khusus channel'
                             : slot.elevenLabsSource === 'fallback_global'
-                            ? 'Memakai ELEVENLABS_API_KEY global (fallback)'
-                            : 'Opsional — tambahkan di Settings > Secrets'}
+                            ? 'Memakai kunci ElevenLabs utama/global'
+                            : 'Opsional — isi di API Key Manager'}
                         </p>
                       </div>
                     </div>
