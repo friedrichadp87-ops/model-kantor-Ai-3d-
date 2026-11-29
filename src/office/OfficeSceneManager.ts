@@ -3,7 +3,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   BUILDING_FLOORS,
-  FLOOR_HEIGHT,
   FLOOR_ORDER,
   assignFloorAgentTask,
   completeFloorAgentTask,
@@ -740,10 +739,7 @@ export class OfficeSceneManager {
       }
     }
 
-    // Smooth panoramic glass elevator cycle between Lantai 1 (0.04m) and Lantai 3 (9.34m)
-    const maxCabY = FLOOR_HEIGHT * 2;
-    const elevatorWave = 0.5 - 0.5 * Math.cos(elapsedSec * 0.34);
-    this.parts.elevatorCab.position.y = 0.04 + elevatorWave * maxCabY;
+    // Elevator cab remains stationary at the ground floor to avoid unnecessary per-frame movement.
 
     // Animate server rack LED bars across all 3 floors
     const ledSpeed = anyExecuting ? 6.5 : 2.2;
