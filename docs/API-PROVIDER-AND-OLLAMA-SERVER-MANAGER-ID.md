@@ -1,42 +1,58 @@
 # API Provider Manager & AI Server Manager
 
-Dokumen ini menjelaskan dua menu baru di Pengaturan Kantor AI 3D:
-- API Key Manager untuk Gemini dan ElevenLabs.
-- AI Server Manager untuk memantau serta mengendalikan Ollama pada beberapa PC, mini PC, laptop, atau server lokal.
+Panduan ini memakai satu tempat sederhana untuk mengelola API Key yang benar-benar sudah terhubung ke backend Kantor AI 3D.
 
-## 1. Menyiapkan penyimpanan API key terenkripsi
+## 1. Masukkan API Key langsung dari aplikasi
 
-API key tidak disimpan di localStorage, tidak dimasukkan ke kode browser, dan tidak ditampilkan kembali setelah disimpan. Server mengenkripsi nilainya dengan AES-256-GCM sebelum menyimpan ciphertext pada field encryptedPayload dalam dokumen Firestore khusus: users/{uid}/providerSecrets/apiKeys. Dokumen rahasia ini terpisah dari pengaturan workspace biasa.
+API Key Gemini dan ElevenLabs tidak perlu lagi dimasukkan ke Netlify Environment Variables, AI Studio Secrets, atau file kode.
 
-Dokumen pengaturan workspace dan template channel tidak disentuh saat API key disimpan. Firestore Rules menyediakan izin khusus hanya untuk pemilik akun pada dokumen vault ini.
+Langkahnya:
+1. Masuk ke Kantor AI 3D menggunakan akun Google yang sama dengan akun Firebase aplikasi.
+2. Buka **Pengaturan → API Key Manager**.
+3. Tempel Gemini API Key utama pada bagian **Gemini API**.
+4. Bila ingin memisahkan kuota per lantai, isi juga kolom khusus Lantai 1, 2, atau 3. Kolom khusus lantai boleh dikosongkan.
+5. Tempel ElevenLabs API Key pada bagian **ElevenLabs API** bila ingin memakai ElevenLabs untuk suara.
+6. Tekan **Simpan Semua API Key**. Status setiap kolom berubah menjadi **Tersimpan di akun**.
 
-### Langkah satu kali di Netlify
+Tidak perlu membuat `PROVIDER_SECRETS_ENCRYPTION_KEY` atau `FIREBASE_ALLOWED_UIDS` di Netlify untuk API Kantor AI 3D.
 
-1. Buat kunci enkripsi acak 32 byte di komputer Windows. Buka Command Prompt dan jalankan:
+### Cara aplikasi memilih key
 
-   py -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+Untuk masing-masing lantai:
+1. Aplikasi memakai API Key khusus lantai jika tersedia.
+2. Bila slot khusus kosong, aplikasi memakai API Key utama/global.
+3. Jika kedua slot kosong, tugas akan berhenti dengan pesan bahwa API Key perlu dimasukkan melalui API Key Manager.
 
-2. Salin hasilnya. Ini bukan API key Gemini atau ElevenLabs, melainkan kunci rahasia server untuk mengenkripsi API key.
-3. Buka Netlify → Site configuration → Environment variables.
-4. Tambahkan variabel PROVIDER_SECRETS_ENCRYPTION_KEY dan isi dengan hasil Base64 tadi.
-5. Pastikan variabel Firebase yang sudah digunakan aplikasi tetap tersedia, terutama FIREBASE_PROJECT_ID dan FIREBASE_ALLOWED_UIDS.
-6. Buka Firebase Console → Firestore Database → Rules, terapkan isi file firestore.rules dari cabang ini, lalu klik Publish. Aturan baru mengizinkan field Edge-TTS, daftar perangkat Ollama, dan vault API key khusus pemilik.
-7. Trigger deploy Netlify agar fungsi server membaca variabel baru.
+Key disimpan pada dokumen akun:
+`users/{uid}/providerSecrets/apiKeys`
 
-Jangan mengunggah nilai PROVIDER_SECRETS_ENCRYPTION_KEY ke GitHub, chat, atau kode browser. Simpan salinannya di tempat aman. Jika kunci ini hilang atau diganti setelah API key disimpan, server tidak dapat mendekripsi API key lama. Rotasi kunci memerlukan migrasi rahasia terlebih dahulu.
+Atribut `apiKeys` berisi slot Gemini dan ElevenLabs; `updatedAt` menyimpan waktu perubahan. Firebase Authentication ID Token digunakan server untuk mengakses dokumen UID yang sedang login. Firestore Rules membatasi dokumen tersebut hanya untuk pemilik akun Google yang sama. Nilai key tidak dikirim kembali oleh endpoint status maupun ditampilkan ulang setelah penyimpanan.
 
-### Memasukkan API key
+**Catatan keamanan:** nilai API Key tersimpan sebagai field privat Firestore yang dibatasi oleh Firestore Security Rules dan dilindungi enkripsi at-rest bawaan layanan Firestore. Ini bukan enkripsi AES-256-GCM khusus aplikasi seperti sistem lama. Orang yang memiliki akses administrator ke project Firebase tetap dapat mengelola data project tersebut; lindungi akun Google/Firebase Console Anda.
 
-Ada dua cara yang memakai vault Firestore terenkripsi yang sama:
+### Satu kali pembaruan Firestore Rules
 
-1. Saat Panduan Awal dibuka, pada Langkah 2 tempel Gemini API key ke empat kolom password yang tersedia. Isi GEMINI_API_KEY sebagai kunci utama; tiga key khusus lantai bersifat opsional.
-2. Tekan **Simpan Semua API Key**. Form mengambil status dari endpoint server, lalu server mengenkripsi nilai dengan AES-256-GCM sebelum menulisnya ke Firestore.
-3. Form hanya menampilkan status **Tersimpan di Firestore** atau **Aktif dari Environment**. Nilai API key yang sudah ada tidak dikirim kembali ke browser; kolom hanya menampilkan placeholder. Tempel nilai baru bila ingin mengganti key.
-4. Untuk ElevenLabs, buka Pengaturan → API Key Manager, tempel key global atau khusus lantai, lalu tekan Simpan API Key.
+Agar Firestore menerima format API Key Manager yang baru, publikasikan aturan terbaru dari file `firestore.rules` di repository:
+1. Buka Firebase Console → proyek `kantor-ai-agent-creator`.
+2. Buka **Firestore Database → Rules**.
+3. Buka file `firestore.rules` dari branch utama repository GitHub.
+4. Salin seluruh isinya ke editor Rules Firebase, lalu klik **Publish**.
 
-Dokumen Firestore yang digunakan adalah users/{uid}/providerSecrets/apiKeys, terpisah untuk setiap akun pemilik. Semua endpoint provider mengambil vault milik UID Firebase yang sedang login.
+Langkah ini hanya untuk memperbarui aturan akses Firestore; bukan menambahkan Environment Variable dan bukan mengubah data workspace. Aturan tetap membatasi setiap akun ke dokumen `users/{uid} miliknya sendiri.
 
-API key tidak dikirim kembali ke browser. API Key Manager pada implementasi ini mendukung Gemini dan ElevenLabs yang sudah terintegrasi dalam backend. Edge-TTS tidak membutuhkan API key. Claude, Groq, dan OpenRouter belum diintegrasikan sebagai provider backend aktif pada cabang ini.
+### Provider yang didukung saat ini
+
+- **Gemini:** dipakai oleh agen, riset, perencanaan, dan pekerjaan konten.
+- **ElevenLabs:** dipakai untuk suara/TTS jika dipilih.
+- **Edge-TTS:** tidak membutuhkan API Key.
+- **Ollama lokal:** tidak membutuhkan API Key Gemini/ElevenLabs; memerlukan Ollama berjalan di komputer.
+- **YouTube OAuth:** koneksi akun YouTube merupakan proses OAuth terpisah, bukan API Key Gemini/ElevenLabs.
+
+Groq, OpenRouter, Claude, dan provider lain belum menjadi backend aktif dalam versi ini. Menempel key mereka saja tidak akan membuat agen otomatis memakainya; integrasi providernya perlu dibuat terlebih dahulu.
+
+### Kompatibilitas dokumen lama
+
+Versi sebelumnya memakai field `encryptedPayload` dan membutuhkan `PROVIDER_SECRETS_ENCRYPTION_KEY`. Versi baru membaca format akun `apiKeys` secara langsung. Jika pernah menyimpan key memakai format lama tetapi kunci enkripsinya tidak tersedia, masukkan kembali key melalui API Key Manager baru lalu simpan; penyimpanan baru akan memakai format akun yang lebih sederhana.
 
 ## 2. Menyiapkan PC / mini PC / laptop Ollama
 
@@ -45,66 +61,52 @@ Setiap perangkat yang ingin dipantau atau dikendalikan perlu menjalankan Kantor 
 Pada setiap perangkat Windows:
 1. Instal Ollama dan unduh model yang ingin digunakan.
 2. Instal Python 3.10 atau lebih baru.
-3. Salin worker_edge_tts.py ke folder Worker pada perangkat tersebut.
+3. Salin `worker_edge_tts.py` ke folder Worker pada perangkat tersebut.
 4. Instal dependensi melalui Command Prompt:
 
+   ```cmd
    py -m pip install --upgrade pip
    py -m pip install edge-tts fastapi uvicorn firebase-admin
+   ```
 
-5. Siapkan Firebase service-account JSON untuk project kantor-ai-agent-creator. Simpan file ini hanya di komputer tersebut, jangan di GitHub.
-6. Atur variabel lingkungan Windows berikut untuk Worker:
-   - FIREBASE_PROJECT_ID=kantor-ai-agent-creator
-   - FIREBASE_ALLOWED_UIDS=UID_FIREBASE_AKUN_PEMILIK
-   - GOOGLE_APPLICATION_CREDENTIALS=C:\\path\\aman\\firebase-service-account.json
-7. Jalankan Worker dengan perintah py worker_edge_tts.py.
+5. Siapkan Firebase service-account JSON untuk project `kantor-ai-agent-creator`. Simpan file ini hanya di komputer tersebut, jangan di GitHub.
+6. Atur variabel lingkungan Windows berikut **untuk Worker lokal saja**:
+   - `FIREBASE_PROJECT_ID=kantor-ai-agent-creator`
+   - `FIREBASE_ALLOWED_UIDS=UID_FIREBASE_AKUN_PEMILIK`
+   - `GOOGLE_APPLICATION_CREDENTIALS=C:\\path\\aman\\firebase-service-account.json`
+7. Jalankan Worker dengan perintah `py worker_edge_tts.py`.
 
-Worker secara default berjalan di 127.0.0.1:8765. Jika Edge-TTS Worker sudah berjalan di PC produksi, perbarui file Worker lama dengan versi cabang ini lalu restart Worker tersebut. Jangan jalankan dua Worker pada port yang sama.
+Variabel Worker di atas tidak perlu dimasukkan ke Netlify untuk API Provider Manager website. Worker lokal memakai Firebase Admin dan pengamanan terpisah.
+
+Worker secara default berjalan di `127.0.0.1:8765`. Jika Edge-TTS Worker sudah berjalan di PC produksi, perbarui file Worker lama dengan versi terbaru lalu restart Worker tersebut. Jangan jalankan dua Worker pada port yang sama.
 
 ### Menghubungkan perangkat dari dashboard
 
-- Untuk komputer yang sama dengan browser, gunakan http://127.0.0.1:8765.
-- Untuk perangkat berbeda yang dikendalikan dari internet, gunakan URL HTTPS Tailscale Funnel yang mengarah ke port Worker perangkat, misalnya https://nama-perangkat.nama-tailnet.ts.net.
+- Untuk komputer yang sama dengan browser, gunakan `http://127.0.0.1:8765`.
+- Untuk perangkat berbeda yang dikendalikan dari internet, gunakan URL HTTPS Tailscale Funnel yang mengarah ke port Worker perangkat.
 - Jangan membuka port Ollama 11434 langsung ke internet.
 
 Di dashboard:
-1. Pastikan Firestore Rules dari cabang ini sudah dipublikasikan.
-2. Buka Pengaturan → AI Server Manager.
+1. Pastikan Worker aktif.
+2. Buka **Pengaturan → AI Server Manager**.
 3. Masukkan nama perangkat dan URL Worker.
-4. Tekan Tambah perangkat.
+4. Tekan **Tambah perangkat**.
 5. Tunggu status Worker dan Ollama diperiksa.
-6. Pilih perangkat pada bagian Perangkat Ollama untuk pekerjaan agen.
-7. Tekan Simpan Pengaturan Provider.
-8. Gunakan tombol Aktifkan, Matikan, atau Restart pada kartu perangkat.
+6. Pilih perangkat aktif untuk pekerjaan agen.
+7. Tekan **Simpan Pengaturan Provider**.
 
 Dashboard memeriksa perangkat setiap 20 detik. Maksimal 12 perangkat dapat didaftarkan pada workspace.
 
-### Fungsi yang tersedia
+## 3. Fungsi dan keamanan
 
-- Status Worker: perangkat dapat dijangkau atau tidak.
-- Status Ollama: API lokal di perangkat merespons atau tidak.
-- Daftar model yang sudah terpasang.
-- Aktifkan, matikan, atau restart proses Ollama.
-- Pilih perangkat aktif untuk tugas agen AI.
-- Chat agen diteruskan oleh Worker yang dipilih ke Ollama localhost pada perangkat tersebut.
-
-Perintah Matikan hanya menghentikan proses Ollama, bukan mematikan atau me-restart komputer. Jika komputer mati atau tidur, Worker tidak dapat dihubungi. Wake-on-LAN belum termasuk dalam perubahan ini.
-
-## 3. Keamanan
-
-- Semua endpoint Device Agent memverifikasi Firebase ID Token dan membatasi UID menggunakan FIREBASE_ALLOWED_UIDS.
-- CORS Worker hanya menerima origin yang diizinkan. Tambahkan origin dashboard lain melalui KANTOR_AI_ALLOWED_ORIGINS bila diperlukan.
+- Semua endpoint `/api/*) selain probe kesehatan dan pemeriksaan versi PWA memerlukan Firebase ID Token yang tanda tangannya diverifikasi.
+- Setiap permintaan provider membaca API Key dari dokumen Firestore UID yang sedang login; tidak ada fallback ke API Key global dari Environment Variables Netlify.
+- Firestore Rules membatasi dokumen provider API Key ke akun Google pemilik.
+- Pembatasan permintaan per UID tetap berlaku untuk mengurangi penyalahgunaan endpoint.
 - Worker remote harus memakai HTTPS. URL HTTP hanya diterima untuk localhost.
 - Worker hanya meneruskan chat ke Ollama localhost pada perangkat, bukan ke alamat jaringan yang dikirim browser.
-- Simpan Firebase service-account JSON dan encryption key di luar repository.
-- Jangan mengirim kredensial Firebase atau API key melalui issue atau pull request.
+- Simpan Firebase service-account JSON Worker di luar repository.
 
 ## 4. Catatan pengujian
 
-GitHub CI perlu menjalankan pemeriksaan TypeScript, unit test, dan production build. Uji aktual Ollama memerlukan Worker aktif pada perangkat, service-account Firebase yang benar, dan model lokal yang sudah diunduh. Worker belum dapat dinyatakan live-tested sampai langkah tersebut dilakukan pada komputer Anda.
-## 5. Form Gemini di Panduan Awal dan rute seluruh agen
-
-- Form pada Langkah 2 memakai endpoint autentikasi yang sama dengan API Key Manager; browser tidak membaca atau menyimpan nilai API key langsung ke Firestore.
-- Middleware server memuat vault Firestore akun yang login ke konteks permintaan. Karena itu pekerjaan agen yang memakai endpoint provider pada Lantai 1, 2, dan 3 mendapatkan key dari konteks tersebut.
-- Urutan Gemini: key khusus channel/lantai dari Firestore, kemudian Environment Variable untuk slot khusus itu; bila tidak tersedia, key global dari Firestore, kemudian Environment Variable global.
-- Semua agen pada satu lantai memakai rute channel lantai itu melalui endpoint tugas server. Mode Ollama lokal tidak memakai Gemini kecuali routing Otomatis jatuh ke fallback Gemini.
-- Bila Firestore tidak dapat dibaca, server tetap dapat berjalan menggunakan Environment Variables yang telah dikonfigurasi. Kunci enkripsi server wajib tersedia agar vault Firestore dapat dibaca dan ditulis.
+GitHub Actions menjalankan unit test, pemeriksaan TypeScript, dan production build. Uji aktual Ollama memerlukan Worker aktif pada perangkat, service-account Firebase yang benar, dan model lokal yang sudah diunduh. Worker belum dapat dinyatakan live-tested sampai langkah tersebut dilakukan pada komputer Anda.
