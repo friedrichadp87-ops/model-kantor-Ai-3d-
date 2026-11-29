@@ -32,9 +32,13 @@ export function YoutubeOAuthCallback() {
       try {
         await auth.authStateReady();
         if (!auth.currentUser) throw new Error('Sesi Kantor AI berakhir. Masuk kembali lalu hubungkan YouTube.');
+        const token = await auth.currentUser.getIdToken();
         const response = await fetch('/api/youtube/oauth/exchange', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + token,
+          },
           body: JSON.stringify({ code, state }),
         });
         const data = await response.json() as { ok?: boolean; googleEmail?: string; error?: string };
