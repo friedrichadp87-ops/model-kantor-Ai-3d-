@@ -89,6 +89,12 @@ export interface OllamaConfig {
   connectionMode: OllamaConnectionMode;
 }
 
+export interface OllamaDeviceConfig {
+  id: string;
+  name: string;
+  workerUrl: string;
+}
+
 export interface GeminiProviderConfig {
   textModel: GeminiTextModelId;
 }
@@ -107,6 +113,8 @@ export interface ProviderConfig {
   voiceProvider: VoiceProvider;
   edgeTts: EdgeTtsConfig;
   ollama: OllamaConfig;
+  ollamaDevices: OllamaDeviceConfig[];
+  activeOllamaDeviceId: string | null;
   gemini: GeminiProviderConfig;
   elevenlabs: ElevenLabsConfig;
 }
@@ -193,6 +201,8 @@ export function createDefaultProviderConfig(): ProviderConfig {
       model: 'llama3.2',
       connectionMode: 'proxy',
     },
+    ollamaDevices: [],
+    activeOllamaDeviceId: null,
     gemini: {
       textModel: 'gemini-4-hydrogen',
     },
@@ -281,6 +291,23 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
   });
   const voiceProvider: VoiceProvider = obj.voiceProvider === 'elevenlabs' ? 'elevenlabs' : 'edge-tts';
 
+  const rawDevices = Array.isArray(obj.ollamaDevices) ? obj.ollamaDevices : [];
+  const seenDeviceIds = new Set<string>();
+  const ollamaDevices: OllamaDeviceConfig[] = rawDevices
+    .slice(0, 12)
+    .flatMap((rawDevice, index) => {
+      if (!rawDevice || typeof rawDevice !== 'object') return [];
+      const device = rawDevice as Record<string, unknown>;
+      const id = typeof device.id === 'string' ? device.id.trim().slice(0, 80) : '';
+      const name = typeof device.name === 'string' ? device.name.trim().slice(0, 80) : '';
+      const url = normalizeEdgeTtsWorkerUrl(
+        typeof device.workerUrl === 'string' ? device.workerUrl : ''
+      );
+      if (!id || !name || !url.ok || seenDeviceIds.has(id)) return [];
+      seenDeviceIds.add(id);
+      return [{ id: id || 'device-' + index, name, workerUrl: url.url }];
+    });
+
   const elevenRaw = (obj.elevenlabs && typeof obj.elevenlabs === 'object'
     ? obj.elevenlabs
     : {}) as Record<string, unknown>;
@@ -303,6 +330,12 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
           : defaults.ollama.model,
       connectionMode: ollamaRaw.connectionMode === 'browser' ? 'browser' : 'proxy',
     },
+    ollamaDevices,
+    activeOllamaDeviceId:
+      typeof obj.activeOllamaDeviceId === 'string' &&
+      ollamaDevices.some((device) => device.id === obj.activeOllamaDeviceId)
+        ? obj.activeOllamaDeviceId
+        : null,
     gemini: {
       textModel: geminiModel,
     },

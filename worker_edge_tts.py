@@ -18,12 +18,18 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
 import os
+import platform
+import socket
 import re
 import shutil
 import subprocess
 import tempfile
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -185,6 +191,218 @@ def assemble_mp3(segment_paths: list[Path], pauses: list[int], output_path: Path
     if completed.returncode != 0 or not output_path.exists():
         detail = (completed.stderr or "FFmpeg gagal menggabungkan audio.")[-600:]
         raise RuntimeError(detail)
+
+
+
+
+OLLAMA_LOCAL_BASE_URL = os.getenv("KANTOR_AI_OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip().rstrip("/")
+
+
+def _ollama_base_url() -> str:
+    from urllib.parse import urlparse
+
+    parsed = urlparse(OLLAMA_LOCAL_BASE_URL)
+    if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost"}:
+        raise RuntimeError("KANTOR_AI_OLLAMA_BASE_URL harus menunjuk ke localhost, bukan alamat jaringan publik.")
+    return OLLAMA_LOCAL_BASE_URL
+
+
+def _ollama_snapshot() -> dict[str, Any]:
+    base_url = _ollama_base_url()
+    request = urllib.request.Request(
+        base_url + "/api/tags",
+        headers={"Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=2.5) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        raw_models = payload.get("models", []) if isinstance(payload, dict) else []
+        models = []
+        if isinstance(raw_models, list):
+            for item in raw_models[:100]:
+                if isinstance(item, dict) and isinstance(item.get("name"), str):
+                    models.append({
+                        "name": item["name"][:160],
+                        "size": item.get("size") if isinstance(item.get("size"), int) else None,
+                        "modifiedAt": item.get("modified_at") if isinstance(item.get("modified_at"), str) else None,
+                    })
+        return {"running": True, "models": models, "error": None}
+    except Exception as exc:
+        return {"running": False, "models": [], "error": str(exc)[:180]}
+
+
+def _find_ollama_executable() -> str | None:
+    configured = os.getenv("KANTOR_AI_OLLAMA_EXECUTABLE", "").strip()
+    if configured and Path(configured).is_file():
+        return configured
+    from_path = shutil.which("ollama")
+    if from_path:
+        return from_path
+    if os.name == "nt":
+        local_app_data = os.getenv("LOCALAPPDATA", "")
+        program_files = os.getenv("PROGRAMFILES", r"C:\Program Files")
+        candidates = [
+            Path(local_app_data) / "Programs" / "Ollama" / "ollama.exe",
+            Path(program_files) / "Ollama" / "ollama.exe",
+        ]
+        for candidate in candidates:
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
+def _start_ollama_process() -> dict[str, Any]:
+    snapshot = _ollama_snapshot()
+    if snapshot["running"]:
+        return {"ok": True, "alreadyRunning": True, "message": "Ollama sudah aktif."}
+    executable = _find_ollama_executable()
+    if not executable:
+        raise RuntimeError(
+            "Program Ollama tidak ditemukan. Instal Ollama atau atur KANTOR_AI_OLLAMA_EXECUTABLE ke lokasi ollama.exe."
+        )
+    creationflags = 0
+    if os.name == "nt":
+        creationflags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
+            subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+        )
+    subprocess.Popen(
+        [executable, "serve"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+        creationflags=creationflags,
+        start_new_session=(os.name != "nt"),
+    )
+    return {"ok": True, "alreadyRunning": False, "message": "Perintah untuk mengaktifkan Ollama telah dikirim."}
+
+
+def _stop_ollama_process() -> dict[str, Any]:
+    if os.name == "nt":
+        attempts = []
+        for image_name in ("ollama.exe", "ollama app.exe"):
+            completed = subprocess.run(
+                ["taskkill", "/F", "/IM", image_name],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            attempts.append(completed.returncode == 0)
+        if not any(attempts) and _ollama_snapshot()["running"]:
+            raise RuntimeError("Tidak dapat menghentikan proses Ollama. Periksa izin Windows.")
+    else:
+        completed = subprocess.run(
+            ["pkill", "-f", "ollama serve"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if completed.returncode not in (0, 1) and _ollama_snapshot()["running"]:
+            raise RuntimeError("Tidak dapat menghentikan proses Ollama.")
+    return {"ok": True, "message": "Perintah mematikan Ollama telah dikirim."}
+
+
+@router.get("/api/device/status")
+async def device_status(request: Request) -> dict[str, Any]:
+    await verify_owner(request)
+    snapshot = _ollama_snapshot()
+    return {
+        "workerOnline": True,
+        "deviceId": socket.gethostname().lower()[:80],
+        "hostname": socket.gethostname()[:120],
+        "platform": platform.platform()[:180],
+        "ollamaRunning": snapshot["running"],
+        "models": snapshot["models"],
+        "error": snapshot["error"],
+        "checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+
+
+@router.post("/api/device/ollama/chat")
+async def ollama_chat(request: Request) -> JSONResponse:
+    await verify_owner(request)
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Payload chat Ollama tidak valid.") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Payload chat Ollama harus berupa objek JSON.")
+
+    model = payload.get("model")
+    messages = payload.get("messages")
+    if not isinstance(model, str) or not model.strip() or len(model) > 160:
+        raise HTTPException(status_code=400, detail="Nama model Ollama wajib diisi.")
+    if not isinstance(messages, list) or not 1 <= len(messages) <= 20:
+        raise HTTPException(status_code=400, detail="Pesan chat harus berisi 1–20 item.")
+
+    clean_messages = []
+    total_chars = 0
+    for item in messages:
+        if not isinstance(item, dict):
+            raise HTTPException(status_code=400, detail="Format pesan chat tidak valid.")
+        role = item.get("role")
+        content = item.get("content")
+        if role not in {"system", "user", "assistant"}:
+            raise HTTPException(status_code=400, detail="Role pesan chat tidak diizinkan.")
+        if not isinstance(content, str) or not content.strip() or len(content) > 50_000:
+            raise HTTPException(status_code=400, detail="Isi pesan chat kosong atau melebihi batas.")
+        total_chars += len(content)
+        clean_messages.append({"role": role, "content": content})
+    if total_chars > 100_000:
+        raise HTTPException(status_code=400, detail="Total isi chat melebihi 100.000 karakter.")
+
+    body = json.dumps({
+        "model": model.strip(),
+        "stream": False,
+        "messages": clean_messages,
+    }).encode("utf-8")
+    upstream = urllib.request.Request(
+        _ollama_base_url() + "/api/chat",
+        data=body,
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        def forward_request() -> dict[str, Any]:
+            with urllib.request.urlopen(upstream, timeout=180) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            if not isinstance(result, dict):
+                raise RuntimeError("Respons Ollama bukan objek JSON.")
+            return result
+
+        result = await asyncio.to_thread(forward_request)
+        return JSONResponse(result)
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(500).decode("utf-8", errors="replace")
+        raise HTTPException(status_code=502, detail="Ollama menolak permintaan: " + detail[:350]) from exc
+    except Exception as exc:
+        LOGGER.exception("Ollama chat proxy failed.")
+        raise HTTPException(status_code=503, detail="Ollama lokal tidak dapat memproses chat: " + str(exc)[:300]) from exc
+
+
+@router.post("/api/device/ollama/{action}")
+async def manage_ollama(action: str, request: Request) -> dict[str, Any]:
+    await verify_owner(request)
+    if action not in {"start", "stop", "restart"}:
+        raise HTTPException(status_code=404, detail="Perintah perangkat tidak dikenal.")
+    try:
+        if action == "start":
+            result = _start_ollama_process()
+        elif action == "stop":
+            result = _stop_ollama_process()
+        else:
+            _stop_ollama_process()
+            time.sleep(1)
+            result = _start_ollama_process()
+        return {**result, "action": action}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        LOGGER.exception("Ollama device action failed: %s", action)
+        raise HTTPException(status_code=503, detail=str(exc)[:400]) from exc
 
 
 @router.get("/health")

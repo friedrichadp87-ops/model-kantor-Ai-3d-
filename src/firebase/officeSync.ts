@@ -249,6 +249,14 @@ export function sanitizeWorkspaceSettingsPayload(
         model: clampString(providerConfig.ollama.model, 120),
         connectionMode: providerConfig.ollama.connectionMode,
       },
+      ollamaDevices: providerConfig.ollamaDevices.slice(0, 12).map((device) => ({
+        id: clampString(device.id, 80),
+        name: clampString(device.name, 80),
+        workerUrl: clampString(device.workerUrl, 512),
+      })),
+      activeOllamaDeviceId: providerConfig.activeOllamaDeviceId
+        ? clampString(providerConfig.activeOllamaDeviceId, 80)
+        : null,
       gemini: {
         textModel: providerConfig.gemini.textModel,
       },

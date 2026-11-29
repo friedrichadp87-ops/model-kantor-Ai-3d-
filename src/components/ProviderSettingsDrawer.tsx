@@ -9,6 +9,7 @@ import {
   Download,
   Loader2,
   LogIn,
+  KeyRound,
   RefreshCw,
   RotateCcw,
   Save,
@@ -20,7 +21,7 @@ import {
   Youtube,
   X,
 } from 'lucide-react';
-import { firebaseConfig, type FirestoreSyncStatus } from '../firebase/client';
+import { auth, firebaseConfig, type FirestoreSyncStatus } from '../firebase/client';
 import type { FirebaseAuthUserSummary } from '../firebase/officeSync';
 import {
   ELEVENLABS_MODELS,
@@ -40,9 +41,11 @@ import {
 } from '../office/providerConfig';
 import type { LightingPreset } from '../office/types';
 import { YoutubeSettingsPanel } from './YoutubeSettingsPanel';
+import { ProviderSecretsManager } from './ProviderSecretsManager';
+import { OllamaDeviceManager } from './OllamaDeviceManager';
 import { buildEdgeTtsPayload, generateEdgeTtsAudio } from '../office/edgeTtsClient';
 
-export type ProviderTab = 'ollama' | 'gemini' | 'elevenlabs' | 'firebase' | 'youtube';
+export type ProviderTab = 'ollama' | 'devices' | 'secrets' | 'gemini' | 'elevenlabs' | 'firebase' | 'youtube';
 
 interface ProviderSettingsDrawerProps {
   lighting: LightingPreset;
@@ -123,10 +126,25 @@ export function ProviderSettingsDrawer({
     setDraft(config);
   }, [config]);
 
+  const authenticatedApiFetch = async (url: string, init: RequestInit = {}) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      throw new Error('Silakan masuk ke Firebase terlebih dahulu.');
+    }
+    const token = await currentUser.getIdToken();
+    return fetch(url, {
+      ...init,
+      headers: {
+        ...(init.headers ?? {}),
+        Authorization: 'Bearer ' + token,
+      },
+    });
+  };
+
   const fetchServerStatus = async () => {
     setStatusLoading(true);
     try {
-      const res = await fetch('/api/providers/status');
+      const res = await authenticatedApiFetch('/api/providers/status');
       if (res.ok) {
         const data = (await res.json()) as ServerProviderStatus;
         setServerStatus(data);
@@ -220,7 +238,7 @@ export function ProviderSettingsDrawer({
     }
 
     try {
-      const res = await fetch('/api/providers/ollama/test', {
+      const res = await authenticatedApiFetch('/api/providers/ollama/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -268,7 +286,7 @@ export function ProviderSettingsDrawer({
       message: `Menguji koneksi ${draft.gemini.textModel} via server...`,
     });
     try {
-      const res = await fetch('/api/providers/gemini/test', {
+      const res = await authenticatedApiFetch('/api/providers/gemini/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ textModel: draft.gemini.textModel }),
@@ -338,7 +356,7 @@ export function ProviderSettingsDrawer({
     setVoicesLoading(true);
     setVoicesError(null);
     try {
-      const res = await fetch('/api/providers/elevenlabs/voices');
+      const res = await authenticatedApiFetch('/api/providers/elevenlabs/voices');
       const data = (await res.json()) as {
         voices?: ElevenLabsVoiceItem[];
         error?: string;
@@ -383,7 +401,7 @@ export function ProviderSettingsDrawer({
     setTtsLoading(true);
     onVoiceSynthesisEvent?.('start', `Uji suara ElevenLabs (${draft.elevenlabs.voiceName})`);
     try {
-      const res = await fetch('/api/providers/elevenlabs/tts', {
+      const res = await authenticatedApiFetch('/api/providers/elevenlabs/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(check.value),
@@ -495,6 +513,8 @@ export function ProviderSettingsDrawer({
           {(
             [
               { id: 'ollama', label: 'Ollama (Localhost)', Icon: Cpu },
+              { id: 'devices', label: 'AI Server Manager', Icon: Server },
+              { id: 'secrets', label: 'API Key Manager', Icon: KeyRound },
               { id: 'gemini', label: 'Gemini API', Icon: Sparkles },
               { id: 'elevenlabs', label: 'Suara & TTS', Icon: Volume2 },
               { id: 'firebase', label: 'Firebase Console', Icon: Cloud },
@@ -586,7 +606,29 @@ export function ProviderSettingsDrawer({
       </div>
 
       {/* Tab Body */}
-      <div className="max-h-[340px] overflow-y-auto p-3.5">
+      <div className="max-h-[420px] overflow-y-auto p-3.5">
+        {activeTab === 'devices' && (
+          <OllamaDeviceManager
+            devices={draft.ollamaDevices}
+            activeDeviceId={draft.activeOllamaDeviceId}
+            onActiveDeviceChange={(activeOllamaDeviceId) => {
+              setDraft((prev) => ({
+                ...prev,
+                activeOllamaDeviceId,
+                ollama: { ...prev.ollama, enabled: activeOllamaDeviceId ? true : prev.ollama.enabled },
+              }));
+              setSaveNotice(null);
+            }}
+            lighting={lighting}
+            onChange={(ollamaDevices) => {
+              setDraft((prev) => ({ ...prev, ollamaDevices }));
+              setSaveNotice(null);
+            }}
+          />
+        )}
+
+        {activeTab === 'secrets' && <ProviderSecretsManager lighting={lighting} />}
+
         {activeTab === 'ollama' && (
           <div className="space-y-3">
             {/* Agent Routing Mode Selector */}
