@@ -2,27 +2,37 @@ import { useState } from 'react';
 import {
   BUILDING_FLOORS,
   FLOOR_ORDER,
+  makeFloorAgentKey,
   type BuildingSimulationState,
   type FloorId,
 } from '../office/buildingFloors';
+import type { TaskEntry } from '../office/types';
 import { AGENT_ORDER } from '../office/layout';
 import type { BossFriedrichSnapshot } from '../office/OfficeSceneManager';
 
 interface BossFriedrichPanelProps {
   buildingState: BuildingSimulationState | null;
+  tasksByFloorAgent: Record<string, TaskEntry[]>;
   boss: BossFriedrichSnapshot;
   onVisitFloor: (floorId: FloorId) => void;
   onStartPatrol: () => void;
   onStopPatrol: () => void;
 }
 
-function getFloorAudit(buildingState: BuildingSimulationState, floorId: FloorId) {
+function getFloorAudit(
+  buildingState: BuildingSimulationState,
+  tasksByFloorAgent: Record<string, TaskEntry[]>,
+  floorId: FloorId
+) {
   const floor = buildingState.floors[floorId];
-  const agents = AGENT_ORDER.map((agentId) => floor.agents[agentId]).filter(Boolean);
-  const executing = agents.filter(
+  const agents = AGENT_ORDER.map((agentId) => floor.agents[agentId]);
+  const tasks = AGENT_ORDER.flatMap(
+    (agentId) => tasksByFloorAgent[makeFloorAgentKey(floorId, agentId)] ?? []
+  );
+  const executingAgents = agents.filter(
     (agent) => Boolean(agent.activeTaskId) || agent.activity === 'executing_task'
   ).length;
-  const active = agents.filter(
+  const activeAgents = agents.filter(
     (agent) =>
       agent.activity === 'working' ||
       agent.activity === 'meeting' ||
@@ -30,19 +40,25 @@ function getFloorAudit(buildingState: BuildingSimulationState, floorId: FloorId)
       agent.activity === 'executing_task' ||
       Boolean(agent.activeTaskId)
   ).length;
-  const inTransit = agents.filter((agent) => agent.activity === 'walking').length;
+  const runningTasks = tasks.filter((task) => task.status === 'running').length;
+  const completedTasks = tasks.filter((task) => task.status === 'completed').length;
+  const failedTasks = tasks.filter((task) => task.status === 'error').length;
 
   return {
-    total: agents.length,
-    active,
-    executing,
-    inTransit,
-    completed: floor.completedTaskCount,
+    totalAgents: agents.length,
+    activeAgents,
+    executingAgents,
+    inTransit: agents.filter((agent) => agent.activity === 'walking').length,
+    runningTasks,
+    completedTasks,
+    failedTasks,
+    totalTasks: tasks.length,
   };
 }
 
 export function BossFriedrichPanel({
   buildingState,
+  tasksByFloorAgent,
   boss,
   onVisitFloor,
   onStartPatrol,
@@ -50,7 +66,9 @@ export function BossFriedrichPanel({
 }: BossFriedrichPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const reportFloor = boss.lastVisitedFloor ?? boss.currentFloor;
-  const report = buildingState ? getFloorAudit(buildingState, reportFloor) : null;
+  const report = buildingState
+    ? getFloorAudit(buildingState, tasksByFloorAgent, reportFloor)
+    : null;
   const floor = BUILDING_FLOORS[reportFloor];
 
   if (!expanded) {
@@ -156,16 +174,16 @@ export function BossFriedrichPanel({
             <>
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-lg bg-slate-900 p-2">
-                  <p className="text-lg font-bold tabular-nums">{report.total}</p>
+                  <p className="text-lg font-bold tabular-nums">{report.totalAgents}</p>
                   <p className="text-[10px] text-slate-400">Agen</p>
                 </div>
                 <div className="rounded-lg bg-slate-900 p-2">
-                  <p className="text-lg font-bold tabular-nums">{report.active}</p>
+                  <p className="text-lg font-bold tabular-nums">{report.activeAgents}</p>
                   <p className="text-[10px] text-slate-400">Aktif</p>
                 </div>
                 <div className="rounded-lg bg-slate-900 p-2">
-                  <p className="text-lg font-bold tabular-nums">{report.executing}</p>
-                  <p className="text-[10px] text-slate-400">Tugas AI</p>
+                  <p className="text-lg font-bold tabular-nums">{report.executingAgents}</p>
+                  <p className="text-[10px] text-slate-400">Agen Bertugas</p>
                 </div>
               </div>
               <div className="mt-2 flex items-center justify-between text-xs text-slate-300">
@@ -173,8 +191,16 @@ export function BossFriedrichPanel({
                 <strong>{report.inTransit}</strong>
               </div>
               <div className="mt-1 flex items-center justify-between text-xs text-slate-300">
-                <span>Tugas selesai tercatat</span>
-                <strong>{report.completed}</strong>
+                <span>Tugas berjalan</span>
+                <strong>{report.runningTasks}</strong>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-xs text-slate-300">
+                <span>Tugas selesai</span>
+                <strong>{report.completedTasks}</strong>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-xs text-slate-300">
+                <span>Tugas gagal</span>
+                <strong>{report.failedTasks}</strong>
               </div>
             </>
           ) : (
@@ -183,7 +209,7 @@ export function BossFriedrichPanel({
         </div>
 
         <p className="text-[10px] leading-4 text-slate-500">
-          Ringkasan ini membaca status 13 agen pada lantai yang dikunjungi dari simulasi aplikasi. Ini belum merupakan audit langsung log Windows Worker, provider AI, atau YouTube.
+          Ringkasan ini membaca status agen dan daftar tugas lantai dari aplikasi. Ini belum merupakan audit langsung log Windows Worker, kuota provider, atau status publikasi YouTube.
         </p>
       </div>
     </section>
