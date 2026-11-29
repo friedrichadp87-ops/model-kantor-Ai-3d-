@@ -65,11 +65,10 @@ import {
   type BiblePlanScopeType,
 } from './src/office/floor2And3Workflows.ts';
 import { normalizeNetlifyApiPath } from './src/server/netlifyPath.ts';
-import { isValidEnvSecret, sanitizeEnvDefault } from './src/server/envSecrets.ts';
+import { sanitizeEnvDefault } from './src/server/envSecrets.ts';
 import {
   deleteProviderSecret,
   getProviderSecretStatus,
-  hasProviderSecretsEncryptionKey,
   loadProviderSecrets,
   saveProviderSecrets,
   type ProviderSecretMap,
@@ -105,6 +104,10 @@ const providerSecretContext = new AsyncLocalStorage<ProviderSecretMap>();
 
 function currentProviderSecrets(): ProviderSecretMap {
   return providerSecretContext.getStore() ?? {};
+}
+
+function hasProviderKey(value: string | undefined): value is string {
+  return typeof value === 'string' && value.trim().length >= 8 && value.trim().length <= 4096;
 }
 
 const FALLBACK_MASTER_BIBLE_CONTEXT = [
@@ -151,15 +154,18 @@ function isMasterBibleActive(input: unknown): boolean {
 }
 
 
-function resolveGeminiKeyForChannel(channelId?: ShortsChannelId, secrets: ProviderSecretMap = currentProviderSecrets()): {
+function resolveGeminiKeyForChannel(
+  channelId?: ShortsChannelId,
+  secrets: ProviderSecretMap = currentProviderSecrets()
+): {
   apiKey: string;
   keySlotUsed: string;
   source: 'dedicated' | 'fallback_global';
 } {
   if (channelId && channelId in CHANNEL_KEY_ROUTING) {
     const slot = resolveChannelKeySlot(channelId);
-    const dedicated = secrets[slot.geminiEnvVar as keyof ProviderSecretMap] ?? process.env[slot.geminiEnvVar];
-    if (isValidEnvSecret(dedicated, 'MY_GEMINI_API_KEY')) {
+    const dedicated = secrets[slot.geminiEnvVar as keyof ProviderSecretMap];
+    if (hasProviderKey(dedicated)) {
       return {
         apiKey: dedicated.trim(),
         keySlotUsed: slot.geminiEnvVar,
@@ -168,8 +174,8 @@ function resolveGeminiKeyForChannel(channelId?: ShortsChannelId, secrets: Provid
     }
   }
 
-  const globalKey = secrets.GEMINI_API_KEY ?? process.env.GEMINI_API_KEY;
-  if (isValidEnvSecret(globalKey, 'MY_GEMINI_API_KEY')) {
+  const globalKey = secrets.GEMINI_API_KEY;
+  if (hasProviderKey(globalKey)) {
     return {
       apiKey: globalKey.trim(),
       keySlotUsed: 'GEMINI_API_KEY',
@@ -177,12 +183,12 @@ function resolveGeminiKeyForChannel(channelId?: ShortsChannelId, secrets: Provid
     };
   }
 
-  // If no channelId was specified (e.g. generic health/test call), allow any valid dedicated floor key
+  // Generic provider tests may use the first dedicated floor key if no channel was specified.
   if (!channelId) {
     for (const floorId of FLOOR_ORDER) {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
-      const dedicated = secrets[slot.geminiEnvVar as keyof ProviderSecretMap] ?? process.env[slot.geminiEnvVar];
-      if (isValidEnvSecret(dedicated, 'MY_GEMINI_API_KEY')) {
+      const dedicated = secrets[slot.geminiEnvVar as keyof ProviderSecretMap];
+      if (hasProviderKey(dedicated)) {
         return {
           apiKey: dedicated.trim(),
           keySlotUsed: slot.geminiEnvVar,
@@ -192,18 +198,21 @@ function resolveGeminiKeyForChannel(channelId?: ShortsChannelId, secrets: Provid
     }
   }
 
-  throw new Error('GEMINI_API_KEY belum dikonfigurasi pada server.');
+  throw new Error('Gemini API Key belum dimasukkan. Buka Pengaturan → API Key Manager.');
 }
 
-function resolveElevenLabsKeyForChannel(channelId?: ShortsChannelId, secrets: ProviderSecretMap = currentProviderSecrets()): {
+function resolveElevenLabsKeyForChannel(
+  channelId?: ShortsChannelId,
+  secrets: ProviderSecretMap = currentProviderSecrets()
+): {
   apiKey: string;
   keySlotUsed: string;
   source: 'dedicated' | 'fallback_global';
 } | null {
   if (channelId && channelId in CHANNEL_KEY_ROUTING) {
     const slot = resolveChannelKeySlot(channelId);
-    const dedicated = secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] ?? process.env[slot.elevenLabsEnvVar];
-    if (isValidEnvSecret(dedicated, 'MY_ELEVENLABS_API_KEY')) {
+    const dedicated = secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap];
+    if (hasProviderKey(dedicated)) {
       return {
         apiKey: dedicated.trim(),
         keySlotUsed: slot.elevenLabsEnvVar,
@@ -212,8 +221,8 @@ function resolveElevenLabsKeyForChannel(channelId?: ShortsChannelId, secrets: Pr
     }
   }
 
-  const globalKey = secrets.ELEVENLABS_API_KEY ?? process.env.ELEVENLABS_API_KEY;
-  if (isValidEnvSecret(globalKey, 'MY_ELEVENLABS_API_KEY')) {
+  const globalKey = secrets.ELEVENLABS_API_KEY;
+  if (hasProviderKey(globalKey)) {
     return {
       apiKey: globalKey.trim(),
       keySlotUsed: 'ELEVENLABS_API_KEY',
@@ -223,9 +232,8 @@ function resolveElevenLabsKeyForChannel(channelId?: ShortsChannelId, secrets: Pr
   if (!channelId) {
     for (const floorId of FLOOR_ORDER) {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
-      const dedicated =
-        secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] ?? process.env[slot.elevenLabsEnvVar];
-      if (isValidEnvSecret(dedicated, 'MY_ELEVENLABS_API_KEY')) {
+      const dedicated = secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap];
+      if (hasProviderKey(dedicated)) {
         return {
           apiKey: dedicated.trim(),
           keySlotUsed: slot.elevenLabsEnvVar,
@@ -263,20 +271,18 @@ function resolveFloorAndChannel(input?: {
 }
 
 function getChannelKeyRoutingStatus(secrets: ProviderSecretMap = currentProviderSecrets()): ChannelKeySlotStatus[] {
-  const globalGeminiOk = isValidEnvSecret(secrets.GEMINI_API_KEY ?? process.env.GEMINI_API_KEY, 'MY_GEMINI_API_KEY');
-  const globalElevenOk = isValidEnvSecret(secrets.ELEVENLABS_API_KEY ?? process.env.ELEVENLABS_API_KEY, 'MY_ELEVENLABS_API_KEY');
+  const globalGeminiOk = hasProviderKey(secrets.GEMINI_API_KEY);
+  const globalElevenOk = hasProviderKey(secrets.ELEVENLABS_API_KEY);
 
   return FLOOR_ORDER.map((floorId) => {
     const floorCfg = BUILDING_FLOORS[floorId];
     const channelId = floorCfg.channelId;
     const slot = CHANNEL_KEY_ROUTING[channelId];
-    const hasDedicatedGemini = isValidEnvSecret(
-      secrets[slot.geminiEnvVar as keyof ProviderSecretMap] ?? process.env[slot.geminiEnvVar],
-      'MY_GEMINI_API_KEY'
+    const hasDedicatedGemini = hasProviderKey(
+      secrets[slot.geminiEnvVar as keyof ProviderSecretMap]
     );
-    const hasDedicatedEleven = isValidEnvSecret(
-      secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] ?? process.env[slot.elevenLabsEnvVar],
-      'MY_ELEVENLABS_API_KEY'
+    const hasDedicatedEleven = hasProviderKey(
+      secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap]
     );
 
     return {
@@ -337,7 +343,7 @@ function mapGeminiApiError(err: unknown, fallbackLabel: string): { statusCode: n
   if (rawMessage.includes('GEMINI_API_KEY')) {
     return {
       statusCode: 503,
-      message: 'Kunci API Gemini belum terpasang pada pengaturan server (Settings > Secrets).',
+      message: 'Gemini API Key belum dimasukkan. Buka Pengaturan → API Key Manager.',
     };
   }
   if (/503|UNAVAILABLE|high demand/i.test(rawMessage)) {
@@ -862,29 +868,19 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
 
   function isGeminiKeyConfigured(): boolean {
     const secrets = currentProviderSecrets();
-    if (isValidEnvSecret(secrets.GEMINI_API_KEY ?? process.env.GEMINI_API_KEY, 'MY_GEMINI_API_KEY')) {
-      return true;
-    }
+    if (hasProviderKey(secrets.GEMINI_API_KEY)) return true;
     return FLOOR_ORDER.some((floorId) => {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
-      return isValidEnvSecret(
-        secrets[slot.geminiEnvVar as keyof ProviderSecretMap] ?? process.env[slot.geminiEnvVar],
-        'MY_GEMINI_API_KEY'
-      );
+      return hasProviderKey(secrets[slot.geminiEnvVar as keyof ProviderSecretMap]);
     });
   }
 
   function isElevenLabsKeyConfigured(): boolean {
     const secrets = currentProviderSecrets();
-    if (isValidEnvSecret(secrets.ELEVENLABS_API_KEY ?? process.env.ELEVENLABS_API_KEY, 'MY_ELEVENLABS_API_KEY')) {
-      return true;
-    }
+    if (hasProviderKey(secrets.ELEVENLABS_API_KEY)) return true;
     return FLOOR_ORDER.some((floorId) => {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
-      return isValidEnvSecret(
-        secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] ?? process.env[slot.elevenLabsEnvVar],
-        'MY_ELEVENLABS_API_KEY'
-      );
+      return hasProviderKey(secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap]);
     });
   }
 
@@ -975,7 +971,8 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
       }
       res.json({
         ok: true,
-        encryptionConfigured: hasProviderSecretsEncryptionKey(),
+        storageReady: true,
+        storage: 'account-firestore',
         secrets: getProviderSecretStatus(updated),
       });
     } catch (error) {
@@ -1131,7 +1128,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     if (!voiceKey) {
       res.status(503).json({
         error:
-          'ELEVENLABS_API_KEY belum terpasang di server. Tambahkan kunci ElevenLabs pada panel Settings > Secrets lalu mulai ulang server.',
+          'ELEVENLABS_API_KEY belum terpasang di server. Masukkan kunci ElevenLabs melalui Pengaturan → API Key Manager.',
       });
       return;
     }
@@ -1194,7 +1191,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     if (!resolvedKey) {
       res.status(503).json({
         error:
-          'ELEVENLABS_API_KEY belum terpasang di server. Tambahkan kunci ElevenLabs pada panel Settings > Secrets untuk menghasilkan narasi suara.',
+          'ELEVENLABS_API_KEY belum terpasang di server. Masukkan kunci ElevenLabs melalui Pengaturan → API Key Manager untuk menghasilkan narasi suara.',
       });
       return;
     }
@@ -2980,7 +2977,7 @@ Perintah Pemilik Studio: ${input.command}`;
     const resolvedKey = resolveElevenLabsKeyForChannel(channelId);
     if (!resolvedKey) {
       res.status(503).json({
-        error: `Kunci ElevenLabs (${slot?.elevenLabsEnvVar ?? 'ELEVENLABS_API_KEY'} atau ELEVENLABS_API_KEY) belum terpasang di Settings > Secrets.`,
+        error: `Kunci ElevenLabs (${slot?.elevenLabsEnvVar ?? 'ELEVENLABS_API_KEY'}) belum dimasukkan di Pengaturan → API Key Manager.`,
       });
       return;
     }
