@@ -3,7 +3,6 @@ import {
   Check,
   CheckCircle2,
   Cloud,
-  Copy,
   ExternalLink,
   KeyRound,
   RefreshCw,
@@ -12,16 +11,16 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { firebaseConfig } from '../firebase/client';
+import { auth, firebaseConfig } from '../firebase/client';
 import type { FirebaseAuthUserSummary } from '../firebase/officeSync';
 import {
   AI_STUDIO_API_KEY_URL,
   FIREBASE_CONSOLE_BASE_URL,
-  GEMINI_SECRET_VARIABLES,
   SETUP_GUIDE_STEPS,
   computeChecklistProgress,
 } from '../office/setupGuide';
 import type { LightingPreset } from '../office/types';
+import { GeminiSecretInputs } from './GeminiSecretInputs';
 
 interface SetupGuideModalProps {
   open: boolean;
@@ -48,7 +47,6 @@ export function SetupGuideModal({
 }: SetupGuideModalProps) {
   const [checkedStepIds, setCheckedStepIds] = useState<string[]>([]);
   const [dontShowAgain, setDontShowAgain] = useState<boolean>(true);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [serverProbe, setServerProbe] = useState<ServerKeyProbeState>({
     loading: false,
     geminiConfigured: null,
@@ -61,7 +59,15 @@ export function SetupGuideModal({
   const checkServerStatus = useCallback(async () => {
     setServerProbe((prev) => ({ ...prev, loading: true }));
     try {
-      const res = await fetch('/api/providers/status');
+      const user = auth.currentUser;
+      if (!user) {
+        setServerProbe({ loading: false, geminiConfigured: null, reachable: false });
+        return;
+      }
+      const token = await user.getIdToken();
+      const res = await fetch('/api/providers/status', {
+        headers: { Authorization: 'Bearer ' + token },
+      });
       const contentType = res.headers.get('content-type') ?? '';
       if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as { gemini?: { configured?: boolean } };
@@ -76,7 +82,7 @@ export function SetupGuideModal({
     } catch {
       setServerProbe({ loading: false, geminiConfigured: null, reachable: false });
     }
-  }, []);
+  }, [firebaseUser?.uid]);
 
   useEffect(() => {
     if (!open) return;
@@ -114,19 +120,6 @@ export function SetupGuideModal({
     setCheckedStepIds((prev) =>
       prev.includes(stepId) ? prev.filter((id) => id !== stepId) : [...prev, stepId]
     );
-  };
-
-  const handleCopyEnvVar = async (varName: string) => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(varName);
-      setCopiedKey(varName);
-      setTimeout(() => {
-        setCopiedKey((current) => (current === varName ? null : current));
-      }, 1800);
-    } catch {
-      // Ignore clipboard permission restrictions
-    }
   };
 
   return (
@@ -362,67 +355,20 @@ export function SetupGuideModal({
                     </div>
                   )}
 
-                  {/* Step 2 Copyable Secret Variable Names */}
+                  {/* Step 2: secure, interactive Gemini API key form */}
                   {step.id === 'set-secrets' && (
                     <div className={`mt-3 ml-8 rounded-lg border p-2.5 ${subSurface}`}>
                       <p className="text-[11px] font-semibold">
-                        Nama Variabel yang Dimasukkan di Settings &gt; Secrets:
+                        Tempel Gemini API Key yang akan disimpan ke Firestore:
                       </p>
-                      <div className="mt-2 space-y-1.5">
-                        {GEMINI_SECRET_VARIABLES.map((item) => (
-                          <div
-                            key={item.key}
-                            className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${
-                              isDark
-                                ? 'border-slate-800 bg-[#0e1a2e]'
-                                : 'border-slate-200 bg-white'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <code className="font-mono text-[11px] font-bold">
-                                  {item.key}
-                                </code>
-                                <span
-                                  className={`text-[10px] font-semibold ${
-                                    item.required
-                                      ? isDark
-                                        ? 'text-emerald-300'
-                                        : 'text-emerald-700'
-                                      : mutedText
-                                  }`}
-                                >
-                                  · {item.required ? 'Wajib' : 'Opsional'}
-                                </span>
-                              </div>
-                              <p className={`text-[10.5px] ${mutedText}`}>{item.scope}</p>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyEnvVar(item.key)}
-                              aria-label={`Salin nama variabel ${item.key}`}
-                              className={`inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[10.5px] font-semibold transition-colors ${
-                                isDark
-                                  ? 'border-slate-700 text-slate-200 hover:border-sky-500'
-                                  : 'border-slate-300 bg-slate-50 text-slate-700 hover:border-sky-500'
-                              }`}
-                            >
-                              {copiedKey === item.key ? (
-                                <>
-                                  <Check className="h-3 w-3 text-emerald-500" aria-hidden="true" />
-                                  <span>Tersalin</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3 w-3" aria-hidden="true" />
-                                  <span>Salin</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        ))}
-                      </div>
+                      <p className={`mt-0.5 text-[10.5px] leading-relaxed ${mutedText}`}>
+                        Isi key utama dan key khusus lantai sesuai kebutuhan. Status yang sudah tersimpan
+                        ditampilkan tanpa membuka kembali nilai rahasianya.
+                      </p>
+                      <GeminiSecretInputs
+                        isDark={isDark}
+                        firebaseUser={Boolean(firebaseUser)}
+                      />
                     </div>
                   )}
 
