@@ -340,7 +340,7 @@ function createGeminiClientWithMeta(channelId?: ShortsChannelId): {
 
 function mapGeminiApiError(err: unknown, fallbackLabel: string): { statusCode: number; message: string } {
   const rawMessage = err instanceof Error ? err.message : fallbackLabel;
-  if (rawMessage.includes('GEMINI_API_KEY')) {
+  if (rawMessage.includes('GEMINI_API_KEY') || /Gemini API Key belum dimasukkan/i.test(rawMessage)) {
     return {
       statusCode: 503,
       message: 'Gemini API Key belum dimasukkan. Buka Pengaturan → API Key Manager.',
@@ -1156,7 +1156,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
         res.status(statusCode).json({
           error:
             response.status === 401
-              ? 'Kunci ELEVENLABS_API_KEY tidak valid. Periksa kembali Gemini API Key pada Pengaturan → API Key Manager.'
+              ? 'Kunci ElevenLabs tidak valid. Periksa kembali pada Pengaturan → API Key Manager.'
               : `Gagal mengambil daftar suara ElevenLabs (HTTP ${response.status}).`,
         });
         return;
