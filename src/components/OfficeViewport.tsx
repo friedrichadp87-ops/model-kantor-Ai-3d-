@@ -19,6 +19,7 @@ export interface OfficeViewportHandle {
   visitBossFloor: (floorId: FloorId) => void;
   startBossPatrol: () => void;
   stopBossPatrol: () => void;
+  openBossPanel: () => void;
   selectAgent: (floorId: FloorId | null, agentId: AgentId | null, focusCamera?: boolean) => void;
   runOfficeCommand: (command: OfficeCommand, scope?: FloorViewMode) => void;
   startAgentTask: (floorId: FloorId, agentId: AgentId, taskId: string, prompt: string) => void;
@@ -49,6 +50,7 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
     const callbacksRef = useRef({ onStateSnapshot, onAgentClicked });
     const [webglUnavailable, setWebglUnavailable] = useState(false);
     const [buildingState, setBuildingState] = useState<BuildingSimulationState | null>(null);
+    const [bossPanelOpen, setBossPanelOpen] = useState(false);
     const [bossState, setBossState] = useState<BossFriedrichSnapshot>({
       currentFloor: 1,
       targetFloor: null,
@@ -69,6 +71,7 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
       visitBossFloor: (floorId) => managerRef.current?.visitBossFloor(floorId),
       startBossPatrol: () => managerRef.current?.startBossPatrol(),
       stopBossPatrol: () => managerRef.current?.stopBossPatrol(),
+      openBossPanel: () => setBossPanelOpen(true),
       selectAgent: (floorId, agentId, focusCamera = true) =>
         managerRef.current?.selectAgent(floorId, agentId, focusCamera),
       runOfficeCommand: (command, scope = 'all') =>
@@ -136,6 +139,8 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
           aria-label="Kanvas 3D Kantor AI 3 lantai interaktif dengan 39 karyawan AI dan supervisor Boss Friedrich. Seret untuk memutar kamera, gulir untuk memperbesar, atau klik agen AI."
         />
         <BossFriedrichPanel
+          isOpen={bossPanelOpen}
+          onClose={() => setBossPanelOpen(false)}
           buildingState={buildingState}
           tasksByFloorAgent={tasksByFloorAgent}
           boss={bossState}
