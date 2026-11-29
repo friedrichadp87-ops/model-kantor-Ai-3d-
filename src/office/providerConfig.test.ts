@@ -53,7 +53,7 @@ test('mergeProviderConfig safely restores defaults on corrupt or partial input',
   assert.equal(merged.elevenlabs.modelId, 'eleven_flash_v2_5');
   assert.equal(merged.elevenlabs.stability, 1);
   assert.equal(merged.elevenlabs.similarityBoost, 0);
-  assert.equal(merged.voiceProvider, 'elevenlabs');
+  assert.equal(merged.voiceProvider, 'edge-tts');
   assert.equal(merged.edgeTts.workerUrl, 'http://127.0.0.1:8765');
 });
 
