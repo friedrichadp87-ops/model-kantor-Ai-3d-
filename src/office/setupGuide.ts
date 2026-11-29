@@ -60,11 +60,11 @@ export const SETUP_GUIDE_STEPS: readonly SetupGuideStep[] = [
     id: 'set-secrets',
     stepNumber: 2,
     title: 'Masukkan ke Panel Settings > Secrets (Firebase / AI Studio / Netlify)',
-    summary: 'Simpan kunci API di sisi server agar agen AI Kantor 3D bisa memanggil Gemini secara aman.',
+    summary: 'Tempel kunci API pada form di bawah; server akan mengenkripsi dan menyimpannya ke Firestore agar agen AI Kantor 3D dapat menggunakannya dengan aman.',
     bullets: [
-      'Di Project Firebase / AI Studio: buka menu Settings (ikon gerigi) → Secrets (atau Firebase Console → Project Settings / App Hosting → Secrets), klik Add secret, isi nama variabel GEMINI_API_KEY, lalu tempel API key Anda dan simpan.',
-      'Di Netlify (officecontent.netlify.app): buka Dashboard Netlify → Site configuration → Environment variables → Add a variable, isi GEMINI_API_KEY, lalu klik Trigger deploy agar fungsi server langsung membaca kunci baru.',
-      'Opsional: tambahkan 3 variabel khusus lantai di bawah agar tiap channel YouTube memakai kuota API key masing-masing.',
+      'Tempel GEMINI_API_KEY pada kolom kunci utama. Tiga kolom khusus lantai bersifat opsional untuk memisahkan kuota Lantai 1, 2, dan 3. Tekan Simpan Semua API Key setelah selesai.',
+      'Penyimpanan Firestore memakai enkripsi AES-256-GCM di sisi server. Untuk mengaktifkannya, tambahkan PROVIDER_SECRETS_ENCRYPTION_KEY (Base64 dari tepat 32 byte acak) di Netlify → Site configuration → Environment variables.',
+      'Kunci lama dari Environment Variables server tetap didukung sebagai fallback. Nilai key yang sudah tersimpan tidak ditampilkan ulang di browser; form hanya menampilkan status Tersimpan.',
     ],
   },
   {
