@@ -152,3 +152,38 @@ test('ElevenLabs remains selectable as an explicit secondary provider', () => {
   assert.equal(config.voiceProvider, 'elevenlabs');
   assert.equal(config.elevenlabs.enabled, true);
 });
+
+
+test('mergeProviderConfig keeps only valid Ollama device agent entries', () => {
+  const merged = mergeProviderConfig({
+    ollamaDevices: [
+      { id: 'pc-main', name: 'PC Produksi', workerUrl: 'http://127.0.0.1:8765/' },
+      { id: 'mini-pc', name: 'Mini PC', workerUrl: 'https://mini-pc.example.ts.net' },
+      { id: 'invalid', name: 'Invalid HTTP Remote', workerUrl: 'http://192.168.1.20:8765' },
+      { id: 'pc-main', name: 'Duplicate', workerUrl: 'http://localhost:8765' },
+    ],
+  });
+  assert.equal(merged.ollamaDevices.length, 2);
+  assert.equal(merged.ollamaDevices[0].workerUrl, 'http://127.0.0.1:8765');
+  assert.equal(merged.ollamaDevices[1].name, 'Mini PC');
+});
+
+
+test('mergeProviderConfig retains only a registered active Ollama device', () => {
+  const registered = {
+    id: 'mini-pc',
+    name: 'Mini PC',
+    workerUrl: 'https://mini-pc.example.ts.net',
+  };
+  const valid = mergeProviderConfig({
+    ollamaDevices: [registered],
+    activeOllamaDeviceId: 'mini-pc',
+  });
+  assert.equal(valid.activeOllamaDeviceId, 'mini-pc');
+
+  const invalid = mergeProviderConfig({
+    ollamaDevices: [registered],
+    activeOllamaDeviceId: 'unknown-device',
+  });
+  assert.equal(invalid.activeOllamaDeviceId, null);
+});
