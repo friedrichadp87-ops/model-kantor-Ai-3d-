@@ -4,6 +4,11 @@ import {
   createYoutubeOAuthState,
   decryptYoutubeRefreshToken,
   encryptYoutubeRefreshToken,
+  getYoutubeOAuthConfig,
+  getYoutubeOAuthClientCredentials,
+  getYoutubeRedirectUri,
+  saveYoutubeOAuthClientCredentials,
+  validateYoutubeOAuthClientCredentials,
   isYoutubeChannelId,
   isYoutubePrivacyStatus,
   sanitizeYoutubeConnection,
@@ -63,4 +68,108 @@ test('connection response never exposes encrypted refresh token or internal fiel
   assert.equal(result.autoUploadEnabled, true);
   assert.equal(result.privacyStatus, 'unlisted');
   assert.equal('encryptedRefreshToken' in result, false);
+});
+
+
+test('YouTube Web OAuth credentials require a valid Web Client ID and non-empty secret', () => {
+  const credentials = {
+    clientId: '123456789012-abcdef0123456789.apps.googleusercontent.com',
+    clientSecret: 'GOCSPX-test-client-secret-value',
+  };
+  assert.deepEqual(validateYoutubeOAuthClientCredentials(credentials), credentials);
+  assert.throws(
+    () => validateYoutubeOAuthClientCredentials({ clientId: 'desktop-client-id', clientSecret: 'GOCSPX-test-client-secret-value' }),
+    /Web application Client ID/
+  );
+  assert.throws(
+    () => validateYoutubeOAuthClientCredentials({ clientId: credentials.clientId, clientSecret: 'short' }),
+    /Client Secret tidak valid/
+  );
+});
+
+test('YouTube OAuth redirect URI is derived from the deployed site URL, not a custom Netlify variable', () => {
+  const previousUrl = process.env.URL;
+  const previousNodeEnv = process.env.NODE_ENV;
+  try {
+    process.env.URL = 'https://officecontent.netlify.app';
+    process.env.NODE_ENV = 'production';
+    assert.equal(getYoutubeRedirectUri(), 'https://officecontent.netlify.app/');
+  } finally {
+    if (previousUrl === undefined) delete process.env.URL;
+    else process.env.URL = previousUrl;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
+});
+
+test('YouTube OAuth credentials are stored in the signed-in owner document and never need a Netlify secret variable', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalProjectId = process.env.FIREBASE_PROJECT_ID;
+  process.env.FIREBASE_PROJECT_ID = 'kantor-ai-agent-creator';
+  const calls: Array<{ url: string; method: string; authorization: string; body?: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    calls.push({
+      url: String(input),
+      method: String(init?.method ?? 'GET').toUpperCase(),
+      authorization: headers.get('authorization') ?? '',
+      body: typeof init?.body === 'string' ? init.body : undefined,
+    });
+    return new Response(JSON.stringify({ name: 'youtubeOAuth' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+  try {
+    const saved = await saveYoutubeOAuthClientCredentials(
+      'google-owner-uid',
+      'firebase-id-token',
+      {
+        clientId: '123456789012-abcdef0123456789.apps.googleusercontent.com',
+        clientSecret: 'GOCSPX-test-client-secret-value',
+      }
+    );
+    assert.equal(saved.clientId, '123456789012-abcdef0123456789.apps.googleusercontent.com');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, 'PATCH');
+    assert.equal(calls[0].authorization, 'Bearer firebase-id-token');
+    assert.ok(calls[0].url.includes('/users/google-owner-uid/providerSecrets/youtubeOAuth'));
+    const body = JSON.parse(calls[0].body ?? '{}') as {
+      fields?: { clientId?: { stringValue?: string }; clientSecret?: { stringValue?: string }; updatedAt?: { timestampValue?: string } };
+    };
+    assert.equal(body.fields?.clientId?.stringValue, saved.clientId);
+    assert.equal(body.fields?.clientSecret?.stringValue, 'GOCSPX-test-client-secret-value');
+    assert.ok(body.fields?.updatedAt?.timestampValue);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalProjectId === undefined) delete process.env.FIREBASE_PROJECT_ID;
+    else process.env.FIREBASE_PROJECT_ID = originalProjectId;
+  }
+});
+
+test('YouTube OAuth config derives state and refresh-token keys from the account Client Secret', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.URL;
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    fields: {
+      clientId: { stringValue: '123456789012-abcdef0123456789.apps.googleusercontent.com' },
+      clientSecret: { stringValue: 'GOCSPX-test-client-secret-value' },
+    },
+  }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })) as typeof fetch;
+  process.env.URL = 'https://officecontent.netlify.app';
+  try {
+    const config = await getYoutubeOAuthConfig('google-owner-uid', 'firebase-id-token');
+    assert.equal(config.redirectUri, 'https://officecontent.netlify.app/');
+    assert.ok(config.stateSecret.length >= 32);
+    assert.equal(config.encryptionKey.length, 32);
+    const stored = await getYoutubeOAuthClientCredentials('google-owner-uid', 'firebase-id-token');
+    assert.equal(stored?.clientId, config.clientId);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.URL;
+    else process.env.URL = originalUrl;
+  }
 });
