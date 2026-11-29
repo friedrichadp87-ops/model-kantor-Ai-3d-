@@ -920,14 +920,11 @@ export function ProviderSettingsDrawer({
                         {statusLoading
                           ? 'Memeriksa...'
                           : serverStatus?.gemini.configured
-                          ? 'Terhubung (GEMINI_API_KEY aktif di server)'
-                          : 'Belum terdeteksi di variabel lingkungan server'}
+                          ? 'Gemini API Key tersedia pada akun ini'
+                          : 'Gemini API Key belum diisi'}
                       </strong>
-                      . Untuk mengganti atau menambahkan kunci API Gemini, atur variabel{' '}
-                      <code className="font-mono">GEMINI_API_KEY</code> di{' '}
-                      <strong>Dashboard Netlify &gt; Site configuration &gt; Environment variables</strong>{' '}
-                      (untuk <code className="font-mono">officecontent.netlify.app</code>) atau{' '}
-                      <strong>Settings &gt; Secrets</strong> di AI Studio — kunci tetap aman di sisi server.
+                      . Untuk memasukkan atau mengganti kunci, buka tab <strong>API Key Manager</strong>.
+                      Kunci khusus lantai dipakai lebih dahulu; kunci utama menjadi cadangan.
                     </p>
                   </div>
                 </div>
@@ -1295,11 +1292,11 @@ export function ProviderSettingsDrawer({
                         {statusLoading
                           ? 'Memeriksa...'
                           : serverStatus?.elevenlabs.configured
-                          ? 'Terhubung (ELEVENLABS_API_KEY aktif di server)'
-                          : 'ELEVENLABS_API_KEY belum dipasang di Settings > Secrets'}
+                          ? 'ElevenLabs API Key tersedia pada akun ini'
+                          : 'ElevenLabs API Key belum diisi'}
                       </strong>
-                      . Tambahkan variabel <code className="font-mono">ELEVENLABS_API_KEY</code> di{' '}
-                      <strong>Settings &gt; Secrets</strong> agar server dapat mensintesis suara MP3 secara aman.
+                      . Untuk memasukkan atau mengganti kunci, buka tab <strong>API Key Manager</strong>.
+                      Edge-TTS tetap dapat digunakan tanpa API Key ElevenLabs.
                     </p>
                   </div>
                 </div>
