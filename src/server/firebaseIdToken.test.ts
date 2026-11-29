@@ -12,21 +12,15 @@ test('Firebase ID token verifier rejects unsupported JWT algorithms before trust
   await assert.rejects(verifyFirebaseIdToken(token), /Unsupported Firebase ID token signature/);
 });
 
-test('production API access fails closed until an owner UID allowlist is configured', () => {
-  const previousNodeEnv = process.env.NODE_ENV;
+test('verified Firebase accounts need no Netlify UID allowlist', () => {
   const previousAllowed = process.env.FIREBASE_ALLOWED_UIDS;
   try {
-    process.env.NODE_ENV = 'production';
     delete process.env.FIREBASE_ALLOWED_UIDS;
-    assert.equal(isAllowedFirebaseUid('any-user'), false);
-
-    process.env.FIREBASE_ALLOWED_UIDS = 'owner-uid,second-owner';
-    assert.equal(isAllowedFirebaseUid('owner-uid'), true);
-    assert.equal(isAllowedFirebaseUid('second-owner'), true);
-    assert.equal(isAllowedFirebaseUid('random-user'), false);
+    assert.equal(isAllowedFirebaseUid('google-owner-uid'), true);
+    assert.equal(isAllowedFirebaseUid('another-authenticated-user'), true);
+    assert.equal(isAllowedFirebaseUid(''), false);
+    assert.equal(isAllowedFirebaseUid('   '), false);
   } finally {
-    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = previousNodeEnv;
     if (previousAllowed === undefined) delete process.env.FIREBASE_ALLOWED_UIDS;
     else process.env.FIREBASE_ALLOWED_UIDS = previousAllowed;
   }
