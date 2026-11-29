@@ -86,9 +86,19 @@ const LIGHTING_CONFIGS: Record<LightingPreset, LightingConfig> = {
   },
 };
 
+export interface BossFriedrichSnapshot {
+  currentFloor: FloorId;
+  targetFloor: FloorId | null;
+  isMoving: boolean;
+  isPatrolling: boolean;
+  status: string;
+  lastVisitedFloor: FloorId | null;
+}
+
 export interface OfficeManagerCallbacks {
   onStateSnapshot: (state: BuildingSimulationState) => void;
   onAgentClicked: (floorId: FloorId, agentId: AgentId) => void;
+  onBossStateSnapshot?: (state: BossFriedrichSnapshot) => void;
   onWebGLContextLost?: () => void;
 }
 
@@ -127,6 +137,18 @@ export class OfficeSceneManager {
   private selectedTarget: { floorId: FloorId; agentId: AgentId } | null = null;
   private hoveredTarget: { floorId: FloorId; agentId: AgentId } | null = null;
   private followSelectedAgent = false;
+
+  // Boss Friedrich's elevator only updates while a visit/patrol is in progress.
+  private bossCurrentFloor: FloorId = 1;
+  private bossTargetFloor: FloorId | null = null;
+  private bossTargetY: number | null = null;
+  private bossIsMoving = false;
+  private bossIsPatrolling = false;
+  private bossPatrolRoute: FloorId[] = [1, 2, 3, 1];
+  private bossPatrolIndex = 0;
+  private bossPatrolPauseUntil = 0;
+  private bossLastVisitedFloor: FloorId | null = null;
+  private bossStatusText = "Siaga di Lantai 1.";
 
   private cameraTransitionActive = false;
   private activeCameraGoalPos = new THREE.Vector3();
@@ -261,6 +283,7 @@ export class OfficeSceneManager {
 
     this.bindEvents();
     this.callbacks.onStateSnapshot(this.buildingState);
+    this.notifyBossStateSnapshot();
 
     this.lastFrameMs = performance.now();
     this.tick();
@@ -380,6 +403,111 @@ export class OfficeSceneManager {
 
   public setSimulationSpeed(speed: number): void {
     this.simSpeed = speed;
+  }
+
+  public visitBossFloor(floorId: FloorId): void {
+    this.bossIsPatrolling = false;
+    this.bossPatrolPauseUntil = 0;
+    this.bossStatusText = `Menuju Lantai ${floorId} untuk pemeriksaan.`;
+    this.beginBossTravel(floorId);
+  }
+
+  public startBossPatrol(): void {
+    this.bossPatrolRoute = [1, 2, 3, 1];
+    this.bossPatrolIndex = 0;
+    this.bossIsPatrolling = true;
+    this.bossPatrolPauseUntil = 0;
+    this.bossStatusText = "Memulai patroli: Lantai 1 → 2 → 3 → kembali ke Lantai 1.";
+    this.beginBossTravel(this.bossPatrolRoute[0]);
+  }
+
+  public stopBossPatrol(): void {
+    this.bossIsPatrolling = false;
+    this.bossPatrolPauseUntil = 0;
+    this.bossStatusText = this.bossIsMoving
+      ? "Patroli dihentikan; lift menyelesaikan perjalanan yang sedang berlangsung."
+      : `Patroli dihentikan di Lantai ${this.bossCurrentFloor}.`;
+    this.notifyBossStateSnapshot();
+  }
+
+  private notifyBossStateSnapshot(): void {
+    this.callbacks.onBossStateSnapshot?.({
+      currentFloor: this.bossCurrentFloor,
+      targetFloor: this.bossTargetFloor,
+      isMoving: this.bossIsMoving,
+      isPatrolling: this.bossIsPatrolling,
+      status: this.bossStatusText,
+      lastVisitedFloor: this.bossLastVisitedFloor,
+    });
+  }
+
+  private beginBossTravel(floorId: FloorId, now = performance.now()): void {
+    this.bossTargetFloor = floorId;
+    this.bossTargetY = BUILDING_FLOORS[floorId].elevationY + 0.06;
+    const distance = this.bossTargetY - this.parts.elevatorCab.position.y;
+    if (Math.abs(distance) <= 0.015) {
+      this.completeBossArrival(now);
+      return;
+    }
+    this.bossIsMoving = true;
+    this.bossStatusText = `Boss Friedrich sedang menuju Lantai ${floorId}.`;
+    this.notifyBossStateSnapshot();
+  }
+
+  private updateBossElevator(dt: number, now: number): void {
+    if (this.bossIsMoving && this.bossTargetY !== null) {
+      const currentY = this.parts.elevatorCab.position.y;
+      const distance = this.bossTargetY - currentY;
+      const movement = Math.sign(distance) * Math.min(Math.abs(distance), 3.4 * dt);
+      this.parts.elevatorCab.position.y = currentY + movement;
+      if (Math.abs(this.bossTargetY - this.parts.elevatorCab.position.y) <= 0.02) {
+        this.completeBossArrival(now);
+      }
+    }
+
+    if (
+      !this.bossIsMoving &&
+      this.bossIsPatrolling &&
+      this.bossPatrolPauseUntil > 0 &&
+      now >= this.bossPatrolPauseUntil
+    ) {
+      this.bossPatrolPauseUntil = 0;
+      this.advanceBossPatrol(now);
+    }
+  }
+
+  private completeBossArrival(now: number): void {
+    const arrivedFloor = this.bossTargetFloor;
+    if (arrivedFloor === null || this.bossTargetY === null) return;
+    this.parts.elevatorCab.position.y = this.bossTargetY;
+    this.bossCurrentFloor = arrivedFloor;
+    this.bossTargetFloor = null;
+    this.bossTargetY = null;
+    this.bossIsMoving = false;
+    this.bossLastVisitedFloor = arrivedFloor;
+
+    if (this.bossIsPatrolling && this.bossPatrolIndex === this.bossPatrolRoute.length - 1) {
+      this.bossIsPatrolling = false;
+      this.bossPatrolPauseUntil = 0;
+      this.bossStatusText = "Patroli selesai. Boss Friedrich kembali ke Lantai 1.";
+    } else {
+      this.bossStatusText = `Memeriksa pekerjaan di ${BUILDING_FLOORS[arrivedFloor].shortLabel}.`;
+      this.bossPatrolPauseUntil = this.bossIsPatrolling ? now + 1600 : 0;
+    }
+    this.notifyBossStateSnapshot();
+  }
+
+  private advanceBossPatrol(now: number): void {
+    if (!this.bossIsPatrolling) return;
+    this.bossPatrolIndex += 1;
+    const nextFloor = this.bossPatrolRoute[this.bossPatrolIndex];
+    if (nextFloor === undefined) {
+      this.bossIsPatrolling = false;
+      this.bossStatusText = "Patroli selesai.";
+      this.notifyBossStateSnapshot();
+      return;
+    }
+    this.beginBossTravel(nextFloor, now);
   }
 
   public selectAgent(
@@ -739,7 +867,7 @@ export class OfficeSceneManager {
       }
     }
 
-    // Elevator cab remains stationary at the ground floor to avoid unnecessary per-frame movement.
+    // The elevator cab moves only during an explicit Boss Friedrich visit.
 
     // Animate server rack LED bars across all 3 floors
     const ledSpeed = anyExecuting ? 6.5 : 2.2;
@@ -809,6 +937,9 @@ export class OfficeSceneManager {
     }
 
     this.syncAgentVisuals(now * 0.001);
+    if (this.bossIsMoving || this.bossIsPatrolling) {
+      this.updateBossElevator(realDt, now);
+    }
     this.updateLighting(realDt);
     this.updateCamera(realDt);
 
