@@ -1,4 +1,10 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+/**
+ * Account-scoped provider API keys.
+ *
+ * New values are stored in the signed-in Google user's private Firestore document.
+ * Firestore encrypts stored data at rest and Security Rules restrict this document
+ * to its owner. The application never returns key values to the browser after save.
+ */
 
 export const PROVIDER_SECRET_KEYS = [
   'GEMINI_API_KEY',
@@ -15,80 +21,73 @@ export type ProviderSecretKey = (typeof PROVIDER_SECRET_KEYS)[number];
 export type ProviderSecretMap = Partial<Record<ProviderSecretKey, string>>;
 export type ProviderSecretStatus = Record<
   ProviderSecretKey,
-  { configured: boolean; source: 'app' | 'environment' | 'missing' }
+  { configured: boolean; source: 'app' | 'missing' }
 >;
 
-interface EncryptedSecretEnvelope {
-  version: 1;
-  algorithm: 'aes-256-gcm';
-  iv: string;
-  tag: string;
-  ciphertext: string;
+interface FirestoreValue {
+  stringValue?: string;
+  mapValue?: { fields?: Record<string, FirestoreValue> };
+}
+
+interface FirestoreDocument {
+  fields?: Record<string, FirestoreValue>;
 }
 
 const cache = new Map<string, { expiresAt: number; secrets: ProviderSecretMap }>();
 
-function encryptionKey(): Buffer {
-  const raw = (process.env.PROVIDER_SECRETS_ENCRYPTION_KEY ?? '').trim();
-  if (!raw) {
-    throw new Error(
-      'PROVIDER_SECRETS_ENCRYPTION_KEY belum dipasang pada pengaturan Environment Variables server.'
-    );
-  }
-  const decoded = Buffer.from(raw, 'base64');
-  if (decoded.length !== 32) {
-    throw new Error(
-      'PROVIDER_SECRETS_ENCRYPTION_KEY harus berupa Base64 dari tepat 32 byte acak.'
-    );
-  }
-  return decoded;
-}
-
-export function encryptProviderSecrets(secrets: ProviderSecretMap): EncryptedSecretEnvelope {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
-  const plaintext = Buffer.from(JSON.stringify(secrets), 'utf8');
-  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  return {
-    version: 1,
-    algorithm: 'aes-256-gcm',
-    iv: iv.toString('base64'),
-    tag: cipher.getAuthTag().toString('base64'),
-    ciphertext: ciphertext.toString('base64'),
-  };
-}
-
-export function decryptProviderSecrets(raw: unknown): ProviderSecretMap {
-  if (!raw || typeof raw !== 'object') {
-    throw new Error('Format penyimpanan API key terenkripsi tidak valid.');
-  }
-  const envelope = raw as Partial<EncryptedSecretEnvelope>;
-  if (
-    envelope.version !== 1 ||
-    envelope.algorithm !== 'aes-256-gcm' ||
-    typeof envelope.iv !== 'string' ||
-    typeof envelope.tag !== 'string' ||
-    typeof envelope.ciphertext !== 'string'
-  ) {
-    throw new Error('Format penyimpanan API key terenkripsi tidak dikenali.');
-  }
-  const decipher = createDecipheriv(
-    'aes-256-gcm',
-    encryptionKey(),
-    Buffer.from(envelope.iv, 'base64')
-  );
-  decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-  const plaintext = Buffer.concat([
-    decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
-    decipher.final(),
-  ]).toString('utf8');
-  const parsed = JSON.parse(plaintext) as Record<string, unknown>;
-  const clean: ProviderSecretMap = {};
+function cleanSecretMap(input: unknown): ProviderSecretMap {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const result: ProviderSecretMap = {};
   for (const key of PROVIDER_SECRET_KEYS) {
-    const value = parsed[key];
-    if (typeof value === 'string' && value.trim()) clean[key] = value.trim();
+    const value = (input as Record<string, unknown>)[key];
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (trimmed.length >= 8 && trimmed.length <= 4096) result[key] = trimmed;
   }
-  return clean;
+  return result;
+}
+
+export function validateProviderSecretInput(input: unknown): ProviderSecretMap {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('Data API key harus berupa objek.');
+  }
+  const result: ProviderSecretMap = {};
+  for (const [key, raw] of Object.entries(input as Record<string, unknown>)) {
+    if (!(PROVIDER_SECRET_KEYS as readonly string[]).includes(key)) {
+      throw new Error('Nama slot API key tidak dikenal: ' + key);
+    }
+    if (typeof raw !== 'string') throw new Error('API key harus berupa teks.');
+    const value = raw.trim();
+    if (value.length > 4096) throw new Error('API key terlalu panjang.');
+    if (value && value.length < 8) {
+      throw new Error('API key terlalu pendek untuk slot ' + key + '.');
+    }
+    if (value) result[key as ProviderSecretKey] = value;
+  }
+  return result;
+}
+
+/** Firestore REST mapValue encoder. Exported for deterministic unit tests. */
+export function encodeProviderSecretMap(secrets: ProviderSecretMap): Record<string, FirestoreValue> {
+  const fields: Record<string, FirestoreValue> = {};
+  for (const key of PROVIDER_SECRET_KEYS) {
+    const value = secrets[key];
+    if (typeof value === 'string' && value.trim()) {
+      fields[key] = { stringValue: value.trim() };
+    }
+  }
+  return fields;
+}
+
+/** Firestore REST mapValue decoder. Exported for deterministic unit tests. */
+export function decodeProviderSecretMap(fields: Record<string, FirestoreValue> | undefined): ProviderSecretMap {
+  if (!fields) return {};
+  const raw: Record<string, unknown> = {};
+  for (const key of PROVIDER_SECRET_KEYS) {
+    const value = fields[key]?.stringValue;
+    if (typeof value === 'string') raw[key] = value;
+  }
+  return cleanSecretMap(raw);
 }
 
 function documentUrl(uid: string): string {
@@ -102,11 +101,7 @@ function documentUrl(uid: string): string {
   );
 }
 
-async function firestoreRequest(
-  uid: string,
-  token: string,
-  init: RequestInit
-): Promise<Response> {
+async function firestoreRequest(uid: string, token: string, init: RequestInit): Promise<Response> {
   return fetch(documentUrl(uid), {
     ...init,
     headers: {
@@ -122,31 +117,29 @@ async function readStoredSecrets(uid: string, token: string): Promise<ProviderSe
   const response = await firestoreRequest(uid, token, { method: 'GET' });
   if (response.status === 404) return {};
   if (!response.ok) {
+    if (response.status === 403) {
+      throw new Error(
+        'Firestore menolak akses API Key. Pastikan Anda masuk memakai akun Google yang sama dengan akun Kantor AI 3D.'
+      );
+    }
     const detail = await response.text();
     throw new Error(
-      'Firestore tidak dapat membaca penyimpanan API key (HTTP ' +
+      'Firestore tidak dapat membaca API key akun ini (HTTP ' +
         response.status +
         '): ' +
         detail.slice(0, 180)
     );
   }
-  const raw = (await response.json()) as {
-    fields?: { encryptedPayload?: { stringValue?: string } };
-  };
-  const payload = raw.fields?.encryptedPayload?.stringValue;
-  if (!payload) return {};
-  return decryptProviderSecrets(JSON.parse(payload));
+  const raw = (await response.json()) as FirestoreDocument;
+  const fields = raw.fields ?? {};
+  const apiKeys = fields.apiKeys?.mapValue?.fields;
+  return decodeProviderSecretMap(apiKeys);
 }
 
-async function writeStoredSecrets(
-  uid: string,
-  token: string,
-  secrets: ProviderSecretMap
-): Promise<void> {
-  const encryptedPayload = JSON.stringify(encryptProviderSecrets(secrets));
+async function writeStoredSecrets(uid: string, token: string, secrets: ProviderSecretMap): Promise<void> {
   const url =
     documentUrl(uid) +
-    '?updateMask.fieldPaths=encryptedPayload&updateMask.fieldPaths=updatedAt';
+    '?updateMask.fieldPaths=apiKeys&updateMask.fieldPaths=updatedAt&updateMask.fieldPaths=encryptedPayload';
   const response = await fetch(url, {
     method: 'PATCH',
     headers: {
@@ -156,41 +149,26 @@ async function writeStoredSecrets(
     },
     body: JSON.stringify({
       fields: {
-        encryptedPayload: { stringValue: encryptedPayload },
+        apiKeys: { mapValue: { fields: encodeProviderSecretMap(secrets) } },
         updatedAt: { timestampValue: new Date().toISOString() },
       },
     }),
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) {
+    if (response.status === 403) {
+      throw new Error(
+        'Firestore menolak format penyimpanan API Key yang baru. Perbarui Firestore Rules satu kali dari file firestore.rules di GitHub melalui Firebase Console → Firestore Database → Rules, lalu klik Publish.'
+      );
+    }
     const detail = await response.text();
     throw new Error(
-      'Firestore menolak penyimpanan API key (HTTP ' +
+      'Firestore gagal menyimpan API key (HTTP ' +
         response.status +
         '): ' +
-        detail.slice(0, 180)
+        detail.slice(0, 220)
     );
   }
-}
-
-function cleanInputSecrets(input: unknown): ProviderSecretMap {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    throw new Error('Data API key harus berupa objek.');
-  }
-  const result: ProviderSecretMap = {};
-  for (const [key, raw] of Object.entries(input as Record<string, unknown>)) {
-    if (!(PROVIDER_SECRET_KEYS as readonly string[]).includes(key)) {
-      throw new Error('Nama slot API key tidak dikenal: ' + key);
-    }
-    if (typeof raw !== 'string') throw new Error('API key harus berupa teks.');
-    const value = raw.trim();
-    if (value.length > 4096) throw new Error('API key terlalu panjang.');
-    if (value) {
-      if (value.length < 8) throw new Error('API key terlalu pendek untuk slot ' + key + '.');
-      result[key as ProviderSecretKey] = value;
-    }
-  }
-  return result;
 }
 
 export function invalidateProviderSecretCache(uid: string): void {
@@ -202,11 +180,10 @@ export async function loadProviderSecrets(
   token: string,
   forceRefresh = false
 ): Promise<ProviderSecretMap> {
-  if (!process.env.PROVIDER_SECRETS_ENCRYPTION_KEY?.trim()) return {};
   const cached = cache.get(uid);
   if (!forceRefresh && cached && cached.expiresAt > Date.now()) return { ...cached.secrets };
   const secrets = await readStoredSecrets(uid, token);
-  cache.set(uid, { secrets: { ...secrets }, expiresAt: Date.now() + 30_000 });
+  cache.set(uid, { secrets: { ...secrets }, expiresAt: Date.now() + 15_000 });
   return secrets;
 }
 
@@ -215,7 +192,7 @@ export async function saveProviderSecrets(
   token: string,
   input: unknown
 ): Promise<ProviderSecretMap> {
-  const incoming = cleanInputSecrets(input);
+  const incoming = validateProviderSecretInput(input);
   const existing = await loadProviderSecrets(uid, token, true);
   const merged: ProviderSecretMap = { ...existing, ...incoming };
   if (Object.keys(merged).length === 0) {
@@ -223,7 +200,7 @@ export async function saveProviderSecrets(
   } else {
     await writeStoredSecrets(uid, token, merged);
   }
-  cache.set(uid, { secrets: { ...merged }, expiresAt: Date.now() + 30_000 });
+  cache.set(uid, { secrets: { ...merged }, expiresAt: Date.now() + 15_000 });
   return merged;
 }
 
@@ -242,7 +219,7 @@ export async function deleteProviderSecret(
   } else {
     await writeStoredSecrets(uid, token, existing);
   }
-  cache.set(uid, { secrets: { ...existing }, expiresAt: Date.now() + 30_000 });
+  cache.set(uid, { secrets: { ...existing }, expiresAt: Date.now() + 15_000 });
   return existing;
 }
 
@@ -251,7 +228,7 @@ async function deleteStoredSecrets(uid: string, token: string): Promise<void> {
   if (!response.ok && response.status !== 404) {
     const detail = await response.text();
     throw new Error(
-      'Firestore gagal menghapus penyimpanan API key (HTTP ' +
+      'Firestore gagal menghapus API key (HTTP ' +
         response.status +
         '): ' +
         detail.slice(0, 180)
@@ -262,21 +239,8 @@ async function deleteStoredSecrets(uid: string, token: string): Promise<void> {
 export function getProviderSecretStatus(secrets: ProviderSecretMap): ProviderSecretStatus {
   const result = {} as ProviderSecretStatus;
   for (const key of PROVIDER_SECRET_KEYS) {
-    const appSecret = secrets[key];
-    const envSecret = process.env[key];
-    result[key] = {
-      configured: Boolean(appSecret || envSecret),
-      source: appSecret ? 'app' : envSecret?.trim() ? 'environment' : 'missing',
-    };
+    const configured = Boolean(secrets[key]?.trim());
+    result[key] = { configured, source: configured ? 'app' : 'missing' };
   }
   return result;
-}
-
-export function hasProviderSecretsEncryptionKey(): boolean {
-  try {
-    encryptionKey();
-    return true;
-  } catch {
-    return false;
-  }
 }

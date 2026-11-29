@@ -15,11 +15,12 @@ type SecretKey =
 
 type SecretStatus = Record<SecretKey, {
   configured: boolean;
-  source: 'app' | 'environment' | 'missing';
+  source: 'app' | 'missing';
 }>;
 
 interface StatusResponse {
-  encryptionConfigured: boolean;
+  storageReady?: boolean;
+  storage?: 'account-firestore';
   secrets: SecretStatus;
   error?: string;
 }
@@ -126,7 +127,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
       if (!response.ok || !data.ok) throw new Error(data.error || 'Gagal menyimpan API key.');
       setValues({});
       setStatus(data);
-      setMessage('API key berhasil disimpan secara terenkripsi. Kunci asli tidak dikirim kembali ke browser.');
+      setMessage('API key berhasil disimpan ke Firestore akun Anda. Anda tidak perlu mengatur Environment Variables Netlify.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal menyimpan API key.');
     } finally {
@@ -147,7 +148,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
       const data = (await response.json()) as StatusResponse & { ok?: boolean };
       if (!response.ok || !data.ok) throw new Error(data.error || 'Gagal menghapus API key.');
       setStatus(data);
-      setMessage('API key aplikasi dihapus. Kunci Environment Variables server, bila ada, tetap menjadi cadangan dan dihapus melalui pengaturan hosting.');
+      setMessage('API key berhasil dihapus dari akun Anda.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal menghapus API key.');
     } finally {
@@ -163,24 +164,22 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
           <div className="min-w-0 flex-1">
             <h3 className="text-xs font-bold">API Provider Manager · Pusat Kunci API</h3>
             <p className={'mt-1 text-[11px] leading-relaxed ' + muted}>
-              Tempel kunci di sini. Server mengenkripsi kunci dengan AES-256-GCM sebelum menyimpannya ke dokumen privat Firestore. Aplikasi hanya menerima status tersambung, bukan nilai kuncinya.
+              Tempel semua kunci di sini. Kantor AI menyimpannya pada ruang Firestore pribadi milik akun Google Anda; tidak perlu menyalin API key ke Netlify atau AI Studio Secrets.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px]">
-                {status?.encryptionConfigured
+                {status?.storageReady
                   ? <CheckCircle2 className="h-3 w-3 text-emerald-500" />
                   : <AlertCircle className="h-3 w-3 text-amber-500" />}
-                {status?.encryptionConfigured ? 'Enkripsi server siap' : 'Kunci enkripsi server belum dikonfigurasi'}
+                {status?.storageReady ? 'Penyimpanan akun siap' : 'Memeriksa penyimpanan akun'}
               </span>
               <button type="button" onClick={() => void refreshStatus()} disabled={busy} className="inline-flex items-center gap-1 text-[10px] underline">
                 <RefreshCw className={'h-3 w-3 ' + (busy ? 'animate-spin' : '')} /> Periksa status
               </button>
             </div>
-            {!status?.encryptionConfigured && (
-              <p className="mt-2 text-[11px] text-amber-600">
-                Sebelum menyimpan API key, tambahkan PROVIDER_SECRETS_ENCRYPTION_KEY pada Environment Variables Netlify. Panduan tersedia di dokumen setup PR ini.
-              </p>
-            )}
+            <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+              API key dibatasi untuk akun Google yang sedang masuk. Nilai kunci tidak dikirim kembali ke tampilan setelah disimpan.
+            </p>
           </div>
         </div>
       </div>
@@ -206,8 +205,8 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
                     <label htmlFor={'secret-' + field.key} className="text-[11px] font-semibold">{field.label}</label>
                     <span className="text-[10px]">
                       {itemStatus?.configured
-                        ? <span className="text-emerald-500">● Tersimpan · {itemStatus.source === 'app' ? 'Aplikasi' : 'Environment'}</span>
-                        : <span className={muted}>○ Belum tersedia</span>}
+                        ? <span className="text-emerald-500">● Tersimpan di akun</span>
+                        : <span className={muted}>○ Belum diisi</span>}
                     </span>
                   </div>
                   <div className="flex gap-1.5">
@@ -232,7 +231,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
                       type="button"
                       onClick={() => void remove(field.key)}
                       disabled={itemStatus?.source !== 'app' || busyKey === field.key}
-                      title={itemStatus?.source === 'app' ? 'Hapus kunci aplikasi' : 'Kunci Environment Variables dihapus melalui pengaturan hosting'}
+                      title={itemStatus?.source === 'app' ? 'Hapus API key dari akun' : 'API key belum disimpan'}
                       className="rounded-md border border-rose-500/30 px-2 text-rose-500 disabled:opacity-30"
                     >
                       {busyKey === field.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
@@ -250,9 +249,9 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
       {message && <p role="status" className="rounded-md bg-emerald-500/10 p-2 text-[11px] text-emerald-600">{message}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={() => setValues({})} className="rounded-lg border border-slate-500/30 px-3 py-2 text-[11px]">Kosongkan formulir</button>
-        <button type="button" onClick={() => void save()} disabled={busy || !status?.encryptionConfigured} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">
+        <button type="button" onClick={() => void save()} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-          Simpan API Key
+          Simpan Semua API Key
         </button>
       </div>
     </div>

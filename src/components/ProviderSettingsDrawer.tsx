@@ -920,14 +920,11 @@ export function ProviderSettingsDrawer({
                         {statusLoading
                           ? 'Memeriksa...'
                           : serverStatus?.gemini.configured
-                          ? 'Terhubung (GEMINI_API_KEY aktif di server)'
-                          : 'Belum terdeteksi di variabel lingkungan server'}
+                          ? 'Gemini API Key tersedia pada akun ini'
+                          : 'Gemini API Key belum diisi'}
                       </strong>
-                      . Untuk mengganti atau menambahkan kunci API Gemini, atur variabel{' '}
-                      <code className="font-mono">GEMINI_API_KEY</code> di{' '}
-                      <strong>Dashboard Netlify &gt; Site configuration &gt; Environment variables</strong>{' '}
-                      (untuk <code className="font-mono">officecontent.netlify.app</code>) atau{' '}
-                      <strong>Settings &gt; Secrets</strong> di AI Studio — kunci tetap aman di sisi server.
+                      . Untuk memasukkan atau mengganti kunci, buka tab <strong>API Key Manager</strong>.
+                      Kunci khusus lantai dipakai lebih dahulu; kunci utama menjadi cadangan.
                     </p>
                   </div>
                 </div>
@@ -980,13 +977,12 @@ export function ProviderSettingsDrawer({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold">Perutean 3 Kunci API per Lantai &amp; Channel YouTube</h3>
                 <span className={`font-mono text-[10px] ${mutedText}`}>
-                  Netlify Env / AI Studio Secrets
+                  Penyimpanan akun Firestore
                 </span>
               </div>
               <p className={`mt-1 text-[11px] leading-relaxed ${mutedText}`}>
-                Setiap lantai (13 agen AI) otomatis memakai 1 kunci API Gemini &amp; ElevenLabs khusus
-                channel lantai tersebut untuk seluruh perintah di lantai itu. Jika slot khusus lantai
-                kosong, server otomatis memakai kunci global.
+                Setiap lantai otomatis memakai kunci khusus yang Anda masukkan di API Key Manager.
+                Bila kunci khusus lantai belum diisi, aplikasi memakai kunci utama/global.
               </p>
               <div className={`mt-2 divide-y rounded-md border text-[11px] ${subtleBorder}`}>
                 {(serverStatus?.channelRouting ?? []).map((slot) => (
@@ -1000,7 +996,7 @@ export function ProviderSettingsDrawer({
                         {slot.channelLabel}
                       </p>
                       <p className={`truncate font-mono text-[10px] ${mutedText}`}>
-                        {slot.geminiEnvVar} · {slot.elevenLabsEnvVar}
+                        API Key akun · Gemini &amp; ElevenLabs
                       </p>
                     </div>
                     <div className="flex items-center gap-2 text-[11px] font-medium">
@@ -1296,11 +1292,11 @@ export function ProviderSettingsDrawer({
                         {statusLoading
                           ? 'Memeriksa...'
                           : serverStatus?.elevenlabs.configured
-                          ? 'Terhubung (ELEVENLABS_API_KEY aktif di server)'
-                          : 'ELEVENLABS_API_KEY belum dipasang di Settings > Secrets'}
+                          ? 'ElevenLabs API Key tersedia pada akun ini'
+                          : 'ElevenLabs API Key belum diisi'}
                       </strong>
-                      . Tambahkan variabel <code className="font-mono">ELEVENLABS_API_KEY</code> di{' '}
-                      <strong>Settings &gt; Secrets</strong> agar server dapat mensintesis suara MP3 secara aman.
+                      . Untuk memasukkan atau mengganti kunci, buka tab <strong>API Key Manager</strong>.
+                      Edge-TTS tetap dapat digunakan tanpa API Key ElevenLabs.
                     </p>
                   </div>
                 </div>

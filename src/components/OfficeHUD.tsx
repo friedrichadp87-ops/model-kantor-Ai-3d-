@@ -643,7 +643,7 @@ export function OfficeHUD({
         firebaseUser={firebaseUser}
         onOpenFirebaseAuth={onOpenFirebaseAuth}
         onOpenProviderSettings={() => {
-          setProviderInitialTab('gemini');
+          setProviderInitialTab('secrets');
           onOpenProviderSettingsFromOrchestrator();
         }}
         onClose={onCloseSetupGuide}

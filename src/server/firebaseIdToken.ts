@@ -127,13 +127,12 @@ export async function verifyFirebaseIdToken(token: string): Promise<FirebaseToke
   return claims;
 }
 
+/**
+ * Firebase ID-token signature and claims are verified before this check.
+ * Provider credentials are scoped to users/{uid} and Firestore Rules permit
+ * only that signed-in Google owner to read or write the account's own vault.
+ * No Netlify FIREBASE_ALLOWED_UIDS allowlist is required.
+ */
 export function isAllowedFirebaseUid(uid: string): boolean {
-  const configured = (process.env.FIREBASE_ALLOWED_UIDS ?? '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter(Boolean);
-
-  // Every deployment must explicitly name the permitted owner UID. Never
-  // let an arbitrary account that can self-register consume server-side provider keys.
-  return configured.length > 0 && configured.includes(uid);
+  return typeof uid === 'string' && uid.trim().length > 0 && uid.length <= 128;
 }

@@ -2,24 +2,15 @@
 
 Dokumen ini menjelaskan pengaturan yang diperlukan setelah branch keamanan dan histori digabungkan/deploy.
 
-## 1. Batasi API hanya untuk akun pemilik
+## 1. Autentikasi API dan API Key per akun
 
-Semua endpoint `/api/*` (kecuali probe GET kesehatan dan pemeriksaan versi PWA) sekarang memerlukan Firebase Authentication ID Token yang tanda tangannya diverifikasi oleh server.
+Semua endpoint `/api/*` (kecuali probe GET kesehatan dan pemeriksaan versi PWA) memerlukan Firebase Authentication ID Token yang tanda tangannya diverifikasi oleh server.
 
-API produksi juga **menolak semua akun sampai UID pemilik diisi**. Ini disengaja supaya pengguna yang sekadar bisa mendaftar ke Firebase tidak dapat memakai API key Gemini/ElevenLabs milik pemilik.
+Website Netlify tidak lagi membutuhkan `FIREBASE_ALLOWED_UIDS` atau `PROVIDER_SECRETS_ENCRYPTION_KEY`. Setelah token Firebase valid, permintaan provider membaca API Key hanya dari dokumen akun UID yang sedang login. Gemini dan ElevenLabs diatur dari **Pengaturan → API Key Manager** di dalam aplikasi.
 
-Langkah pengaturan:
+Setiap akun Google memiliki vault Firestore sendiri pada `users/{uid}/providerSecrets/apiKeys`. Firestore Rules membatasi akses ke pemilik akun. Karena key bersifat per akun, akun lain tidak dapat memakai key milik akun ini hanya dengan mengetahui nama dokumen.
 
-1. Buka Firebase Console proyek `kantor-ai-agent-creator`.
-2. Buka **Authentication → Users**.
-3. Pilih akun pemilik Kantor AI 3D, lalu salin **User UID**. Jangan memakai alamat email.
-4. Buka Netlify → situs Kantor AI 3D → **Site configuration → Environment variables**.
-5. Tambahkan:
-   - `FIREBASE_PROJECT_ID` = `kantor-ai-agent-creator`
-   - `FIREBASE_ALLOWED_UIDS` = UID yang disalin dari Firebase Authentication.
-6. Simpan perubahan dan jalankan deploy ulang Netlify.
-
-Jika ada lebih dari satu pemilik tepercaya, UID boleh dipisahkan koma. Jangan masukkan UID orang lain yang tidak perlu.
+Akun Google diperlukan untuk menyimpan API Key karena aturan Firestore memeriksa provider login `google.com`. Jangan membagikan akun Google atau akses administrator project Firebase.
 
 ## 2. Terapkan Firestore Security Rules
 
@@ -66,7 +57,7 @@ Data besar seperti gambar base64, audio, dan video tidak dimasukkan ke histori. 
 
 ## 5. Batas API dan pemeriksaan otomatis
 
-Server menerapkan batas permintaan per UID per menit untuk mengurangi penyalahgunaan endpoint provider. Pembatasan memori ini berlaku per instance serverless; UID allowlist tetap menjadi kontrol utama.
+Server menerapkan batas permintaan per UID per menit untuk mengurangi penyalahgunaan endpoint provider. Pembatasan memori ini berlaku per instance serverless. Setiap panggilan provider hanya dapat membaca vault milik UID yang sudah diverifikasi.
 
 GitHub Actions menjalankan:
 
@@ -82,7 +73,7 @@ Repositori menetapkan Node.js 24 melalui file `.nvmrc` dan `package.json`. Fireb
 
 ## 7. Catatan deployment
 
-- Deploy Firestore Rules dan environment variables secara manual melalui konsol Firebase/Netlify; perubahan source code saja tidak dapat menerapkan pengaturan cloud tersebut.
+- Publikasikan Firestore Rules terbaru dari file `firestore.rules` satu kali melalui Firebase Console. Pengaturan API Key Gemini/ElevenLabs tidak lagi memerlukan Environment Variables Netlify.
 - Setelah merge/deploy, login kembali ke aplikasi. Uji unggah Master Alkitab, buka Dashboard Performa untuk ketiga lantai, lalu buat satu tugas uji agar catatan pertama muncul di Firestore.
 - Jangan menghapus koleksi `workHistory` jika masih membutuhkan jejak audit pekerjaan konten sebelumnya.
 
@@ -100,8 +91,7 @@ Isi variabel berikut di Site configuration → Environment variables. Jangan com
 - YOUTUBE_REDIRECT_URI: URL callback aplikasi yang persis sama dengan Authorized redirect URI. Untuk situs produksi officecontent.netlify.app, gunakan https://officecontent.netlify.app/.
 - YOUTUBE_OAUTH_STATE_SECRET: secret acak independen minimal 32 karakter untuk tanda tangan state anti-CSRF.
 - YOUTUBE_TOKEN_ENCRYPTION_KEY: 32 byte acak yang dikodekan sebagai 64 karakter hex untuk AES-256-GCM.
-- FIREBASE_PROJECT_ID: tetap kantor-ai-agent-creator.
-- FIREBASE_ALLOWED_UIDS: UID Firebase pemilik seperti dijelaskan pada bagian 1.
+Firebase project ID website menggunakan default `kantor-ai-agent-creator`; tidak perlu menambahkan FIREBASE_ALLOWED_UIDS di Netlify.
 
 Buat secret secara lokal dengan password manager atau generator tepercaya. Jangan tempelkan Client Secret, refresh token, maupun encryption key ke percakapan, screenshot, atau GitHub.
 

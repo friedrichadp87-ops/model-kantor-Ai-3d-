@@ -20,7 +20,6 @@ import {
   computeChecklistProgress,
 } from '../office/setupGuide';
 import type { LightingPreset } from '../office/types';
-import { GeminiSecretInputs } from './GeminiSecretInputs';
 
 interface SetupGuideModalProps {
   open: boolean;
@@ -355,20 +354,32 @@ export function SetupGuideModal({
                     </div>
                   )}
 
-                  {/* Step 2: secure, interactive Gemini API key form */}
+                  {/* Step 2: one simple place for supported provider API keys */}
                   {step.id === 'set-secrets' && (
-                    <div className={`mt-3 ml-8 rounded-lg border p-2.5 ${subSurface}`}>
+                    <div className={`mt-3 ml-8 rounded-lg border p-3 ${subSurface}`}>
                       <p className="text-[11px] font-semibold">
-                        Tempel Gemini API Key yang akan disimpan ke Firestore:
+                        Semua API Key yang didukung dikelola dari satu tempat.
                       </p>
-                      <p className={`mt-0.5 text-[10.5px] leading-relaxed ${mutedText}`}>
-                        Isi key utama dan key khusus lantai sesuai kebutuhan. Status yang sudah tersimpan
-                        ditampilkan tanpa membuka kembali nilai rahasianya.
+                      <p className={`mt-1 text-[10.5px] leading-relaxed ${mutedText}`}>
+                        Tidak perlu mengisi Environment Variables Netlify atau AI Studio Secrets.
+                        Buka API Key Manager, tempel Gemini dan ElevenLabs, lalu tekan Simpan Semua API Key.
                       </p>
-                      <GeminiSecretInputs
-                        isDark={isDark}
-                        firebaseUser={Boolean(firebaseUser)}
-                      />
+                      <button
+                        type="button"
+                        data-testid="setup-open-provider-secrets-btn"
+                        onClick={() => {
+                          onClose(dontShowAgain);
+                          onOpenProviderSettings();
+                        }}
+                        className={`mt-2 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          isDark
+                            ? 'bg-sky-600 text-white hover:bg-sky-500'
+                            : 'bg-slate-900 text-white hover:bg-slate-800'
+                        }`}
+                      >
+                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Buka API Key Manager</span>
+                      </button>
                     </div>
                   )}
 
