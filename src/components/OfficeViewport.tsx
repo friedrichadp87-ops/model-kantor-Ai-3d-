@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { OfficeSceneManager } from '../office/OfficeSceneManager';
 import type { BossFriedrichSnapshot } from '../office/OfficeSceneManager';
+import type { TaskEntry } from '../office/types';
 import { BossFriedrichPanel } from './BossFriedrichPanel';
 import type {
   BuildingSimulationState,
@@ -38,10 +39,11 @@ export interface OfficeViewportHandle {
 interface OfficeViewportProps {
   onStateSnapshot: (state: BuildingSimulationState) => void;
   onAgentClicked: (floorId: FloorId, agentId: AgentId) => void;
+  tasksByFloorAgent: Record<string, TaskEntry[]>;
 }
 
 export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportProps>(
-  function OfficeViewport({ onStateSnapshot, onAgentClicked }, ref) {
+  function OfficeViewport({ onStateSnapshot, onAgentClicked, tasksByFloorAgent }, ref) {
     const mountRef = useRef<HTMLDivElement | null>(null);
     const managerRef = useRef<OfficeSceneManager | null>(null);
     const callbacksRef = useRef({ onStateSnapshot, onAgentClicked });
@@ -135,6 +137,7 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
         />
         <BossFriedrichPanel
           buildingState={buildingState}
+          tasksByFloorAgent={tasksByFloorAgent}
           boss={bossState}
           onVisitFloor={(floorId) => managerRef.current?.visitBossFloor(floorId)}
           onStartPatrol={() => managerRef.current?.startBossPatrol()}
