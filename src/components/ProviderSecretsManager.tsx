@@ -249,7 +249,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
       {message && <p role="status" className="rounded-md bg-emerald-500/10 p-2 text-[11px] text-emerald-600">{message}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={() => setValues({})} className="rounded-lg border border-slate-500/30 px-3 py-2 text-[11px]">Kosongkan formulir</button>
-        <button type="button" onClick={() => void save()} disabled={busy || !status?.encryptionConfigured} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">
+        <button type="button" onClick={() => void save()} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
           Simpan Semua API Key
         </button>
