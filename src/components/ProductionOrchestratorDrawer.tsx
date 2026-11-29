@@ -43,6 +43,7 @@ import {
   type SceneAnimationMode,
 } from '../office/productionPipeline';
 import { clearActiveApiWorkContext, setActiveApiWorkContext } from '../firebase/apiFetch';
+import { auth } from '../firebase/client';
 import type { AvSyncCheckReport } from '../office/floor2And3Workflows';
 import type { ProviderConfig, ServerProviderStatus } from '../office/providerConfig';
 import { buildEdgeTtsPayload, generateEdgeTtsAudio } from '../office/edgeTtsClient';
@@ -1077,7 +1078,13 @@ export function ProductionOrchestratorDrawer({
     if (youtubeUploadBusy || uploadedRunId === source.id) return;
     setYoutubeUploadBusy(true); setYoutubeUploadError(null); setYoutubeUploadResult(null);
     try {
-      const statusResponse = await fetch('/api/youtube/status', { cache: 'no-store' });
+      const firebaseUser = auth.currentUser;
+      if (!firebaseUser) throw new Error('Sesi Kantor AI berakhir. Masuk kembali sebelum upload YouTube.');
+      const firebaseToken = await firebaseUser.getIdToken();
+      const statusResponse = await fetch('/api/youtube/status', {
+        cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + firebaseToken },
+      });
       const statusData = await statusResponse.json() as { channels?: Array<{ channelId: string; connected: boolean; autoUploadEnabled: boolean; privacyStatus: 'private' | 'unlisted' | 'public' }>; error?: string };
       if (!statusResponse.ok) throw new Error(statusData.error || 'Tidak dapat membaca status akun YouTube.');
       const channel = statusData.channels?.find((item) => item.channelId === source.channelId);
