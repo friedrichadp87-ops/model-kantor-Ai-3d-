@@ -21,7 +21,7 @@ import {
   Youtube,
   X,
 } from 'lucide-react';
-import { firebaseConfig, type FirestoreSyncStatus } from '../firebase/client';
+import { auth, firebaseConfig, type FirestoreSyncStatus } from '../firebase/client';
 import type { FirebaseAuthUserSummary } from '../firebase/officeSync';
 import {
   ELEVENLABS_MODELS,
@@ -126,10 +126,25 @@ export function ProviderSettingsDrawer({
     setDraft(config);
   }, [config]);
 
+  const authenticatedApiFetch = async (url: string, init: RequestInit = {}) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      throw new Error('Silakan masuk ke Firebase terlebih dahulu.');
+    }
+    const token = await currentUser.getIdToken();
+    return fetch(url, {
+      ...init,
+      headers: {
+        ...(init.headers ?? {}),
+        Authorization: 'Bearer ' + token,
+      },
+    });
+  };
+
   const fetchServerStatus = async () => {
     setStatusLoading(true);
     try {
-      const res = await fetch('/api/providers/status');
+      const res = await authenticatedApiFetch('/api/providers/status');
       if (res.ok) {
         const data = (await res.json()) as ServerProviderStatus;
         setServerStatus(data);
@@ -223,7 +238,7 @@ export function ProviderSettingsDrawer({
     }
 
     try {
-      const res = await fetch('/api/providers/ollama/test', {
+      const res = await authenticatedApiFetch('/api/providers/ollama/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -271,7 +286,7 @@ export function ProviderSettingsDrawer({
       message: `Menguji koneksi ${draft.gemini.textModel} via server...`,
     });
     try {
-      const res = await fetch('/api/providers/gemini/test', {
+      const res = await authenticatedApiFetch('/api/providers/gemini/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ textModel: draft.gemini.textModel }),
@@ -341,7 +356,7 @@ export function ProviderSettingsDrawer({
     setVoicesLoading(true);
     setVoicesError(null);
     try {
-      const res = await fetch('/api/providers/elevenlabs/voices');
+      const res = await authenticatedApiFetch('/api/providers/elevenlabs/voices');
       const data = (await res.json()) as {
         voices?: ElevenLabsVoiceItem[];
         error?: string;
@@ -386,7 +401,7 @@ export function ProviderSettingsDrawer({
     setTtsLoading(true);
     onVoiceSynthesisEvent?.('start', `Uji suara ElevenLabs (${draft.elevenlabs.voiceName})`);
     try {
-      const res = await fetch('/api/providers/elevenlabs/tts', {
+      const res = await authenticatedApiFetch('/api/providers/elevenlabs/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(check.value),
