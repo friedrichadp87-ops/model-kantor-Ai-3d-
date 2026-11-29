@@ -78,7 +78,10 @@ import {
   decryptYoutubeRefreshToken,
   encryptYoutubeRefreshToken,
   getFirebaseBearerToken,
+  getYoutubeOAuthClientCredentials,
   getYoutubeOAuthConfig,
+  getYoutubeRedirectUri,
+  saveYoutubeOAuthClientCredentials,
   isYoutubeChannelId,
   isYoutubeOAuthConfigured,
   isYoutubePrivacyStatus,
@@ -462,14 +465,35 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
 
   // YouTube OAuth + SEO Publisher. OAuth refresh tokens are encrypted server-side;
   // browser clients receive only short-lived access tokens for resumable uploads.
-  app.get('/api/youtube/status', async (req, res) => {
-    if (!isYoutubeOAuthConfigured()) {
-      res.json({ configured: false, channels: [] });
-      return;
-    }
+  app.post('/api/youtube/oauth/config', async (req, res) => {
     try {
       const uid = String(res.locals.firebaseUid ?? '');
       const firebaseToken = getFirebaseBearerToken(req.header('authorization'));
+      const body = req.body as { clientId?: unknown; clientSecret?: unknown } | undefined;
+      const previous = await getYoutubeOAuthClientCredentials(uid, firebaseToken);
+      const changed = Boolean(
+        previous &&
+        (previous.clientId !== String(body?.clientId ?? '').trim() ||
+          previous.clientSecret !== String(body?.clientSecret ?? '').trim())
+      );
+      await saveYoutubeOAuthClientCredentials(uid, firebaseToken, body);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, configured: true, reconnectRequired: changed });
+    } catch (error) {
+      res.status(error instanceof Error && 'statusCode' in error ? Number((error as {statusCode:number}).statusCode) : 400)
+        .json({ ok: false, error: error instanceof Error ? error.message : 'Gagal menyimpan Google OAuth.' });
+    }
+  });
+
+  app.get('/api/youtube/status', async (req, res) => {
+    try {
+      const uid = String(res.locals.firebaseUid ?? '');
+      const firebaseToken = getFirebaseBearerToken(req.header('authorization'));
+      if (!(await isYoutubeOAuthConfigured(uid, firebaseToken))) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ configured: false, channels: [], redirectUri: getYoutubeRedirectUri() });
+        return;
+      }
       const channels = await Promise.all(
         (['daily-faith-inspiration', 'bible-stories-3d', 'bible-facts-mysteries'] as const).map(async (channelId) => {
           const doc = await readYoutubeFirestoreDocument(uid, 'youtubeConnections', channelId, firebaseToken);
@@ -485,17 +509,19 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
           };
         })
       );
-      res.json({ configured: true, channels });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ configured: true, channels, redirectUri: getYoutubeRedirectUri() });
     } catch (error) {
       res.status(error instanceof Error && 'statusCode' in error ? Number((error as {statusCode:number}).statusCode) : 500)
         .json({ error: error instanceof Error ? error.message : 'Gagal membaca status koneksi YouTube.' });
     }
   });
 
-  app.post('/api/youtube/oauth/start', (req, res) => {
+  app.post('/api/youtube/oauth/start', async (req, res) => {
     try {
-      const config = getYoutubeOAuthConfig();
       const uid = String(res.locals.firebaseUid ?? '');
+      const firebaseToken = getFirebaseBearerToken(req.header('authorization'));
+      const config = await getYoutubeOAuthConfig(uid, firebaseToken);
       const body = req.body as { channelId?: unknown } | undefined;
       if (!isYoutubeChannelId(body?.channelId)) {
         res.status(400).json({ error: 'Pilih salah satu channel YouTube yang valid.' });
@@ -526,9 +552,9 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
 
   app.post('/api/youtube/oauth/exchange', async (req, res) => {
     try {
-      const config = getYoutubeOAuthConfig();
       const uid = String(res.locals.firebaseUid ?? '');
       const firebaseToken = getFirebaseBearerToken(req.header('authorization'));
+      const config = await getYoutubeOAuthConfig(uid, firebaseToken);
       const body = req.body as { code?: unknown; state?: unknown } | undefined;
       const code = typeof body?.code === 'string' ? body.code.trim() : '';
       const stateValue = typeof body?.state === 'string' ? body.state : '';
@@ -641,9 +667,9 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
 
   app.post('/api/youtube/access-token', async (req, res) => {
     try {
-      const config = getYoutubeOAuthConfig();
       const uid = String(res.locals.firebaseUid ?? '');
       const firebaseToken = getFirebaseBearerToken(req.header('authorization'));
+      const config = await getYoutubeOAuthConfig(uid, firebaseToken);
       const body = req.body as { channelId?: unknown } | undefined;
       if (!isYoutubeChannelId(body?.channelId)) {
         res.status(400).json({ error: 'Channel YouTube tidak valid.' });

@@ -893,6 +893,22 @@ service cloud.firestore {
         && validProviderKeyField(data.apiKeys, 'ELEVENLABS_API_KEY_STORIES_3D')
         && validProviderKeyField(data.apiKeys, 'ELEVENLABS_API_KEY_FACTS_MYSTERIES')
         && data.updatedAt is timestamp;
+    } 
+
+    function validYoutubeOAuthClientConfig(data) {
+      return hasKeys(
+          data,
+          ['clientId', 'clientSecret', 'updatedAt'],
+          ['clientId', 'clientSecret', 'updatedAt']
+        )
+        && data.clientId is string
+        && data.clientId.matches(
+          '^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$'
+        )
+        && data.clientSecret is string
+        && data.clientSecret.size() >= 16
+        && data.clientSecret.size() <= 512
+        && data.updatedAt is timestamp;
     }
 
     function validOffice3dWorkspaceSettings(data, uid) {
@@ -1435,13 +1451,38 @@ service cloud.firestore {
     // ------------------------------------------------------------
 
     match /users/{uid}/providerSecrets/{docId} {
-      allow read: if isGoogleOwner(uid) && docId == 'apiKeys';
+      allow read: if isGoogleOwner(uid)
+        && docId in ['apiKeys', 'youtubeOAuth'];
 
-      allow create, update: if isGoogleOwner(uid)
-        && docId == 'apiKeys'
-        && validProviderSecretVault(request.resource.data);
+      allow create, update: if isGoogleOwner(uid) && (
+        (docId == 'apiKeys' && validProviderSecretVault(request.resource.data)) ||
+        (docId == 'youtubeOAuth' && validYoutubeOAuthClientConfig(request.resource.data))
+      );
 
-      allow delete: if isGoogleOwner(uid) && docId == 'apiKeys';
+      allow delete: if isGoogleOwner(uid)
+        && docId in ['apiKeys', 'youtubeOAuth'];
+    }
+
+    // ------------------------------------------------------------
+    // YOUTUBE OAUTH CONNECTIONS & UPLOAD HISTORY
+    // All records are private to the Google account owner. Refresh tokens
+    // remain encrypted by the backend before they are stored in Firestore.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/youtubeConnections/{channelId} {
+      allow read, create, update, delete: if isGoogleOwner(uid)
+        && channelId in [
+          'daily-faith-inspiration',
+          'bible-stories-3d',
+          'bible-facts-mysteries'
+        ];
+    }
+
+    match /users/{uid}/youtubeUploads/{videoId} {
+      allow read, create, update: if isGoogleOwner(uid)
+        && videoId.matches('^[A-Za-z0-9_-]{6,32}$');
+
+      allow delete: if false;
     }
 
     // ------------------------------------------------------------

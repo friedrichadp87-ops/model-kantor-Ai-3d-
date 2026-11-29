@@ -32,6 +32,66 @@ export interface YoutubeOAuthConfig {
   projectId: string;
 }
 
+export interface YoutubeOAuthClientCredentials {
+  clientId: string;
+  clientSecret: string;
+}
+
+export interface YoutubeOAuthCredentialStatus {
+  configured: boolean;
+  redirectUri: string;
+}
+
+const YOUTUBE_OAUTH_CREDENTIALS_DOC = 'youtubeOAuth';
+const DEFAULT_YOUTUBE_REDIRECT_URI = 'https://officecontent.netlify.app/';
+
+export function getYoutubeRedirectUri(): string {
+  const configuredBase =
+    process.env.URL ||
+    process.env.DEPLOY_PRIME_URL ||
+    process.env.DEPLOY_URL ||
+    process.env.APP_URL ||
+    (process.env.NODE_ENV === 'production'
+      ? DEFAULT_YOUTUBE_REDIRECT_URI
+      : 'http://localhost:5173/');
+  let parsed: URL;
+  try {
+    parsed = new URL(configuredBase);
+  } catch {
+    throw new YoutubeOAuthError('Alamat aplikasi untuk Redirect URI tidak valid.', 503);
+  }
+  if (
+    parsed.protocol !== 'https:' &&
+    parsed.hostname !== 'localhost' &&
+    parsed.hostname !== '127.0.0.1'
+  ) {
+    throw new YoutubeOAuthError('Redirect URI produksi harus menggunakan HTTPS.', 503);
+  }
+  return new URL('/', parsed).toString();
+}
+
+export function validateYoutubeOAuthClientCredentials(input: unknown): YoutubeOAuthClientCredentials {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new YoutubeOAuthError('Isi Client ID dan Client Secret Google terlebih dahulu.', 400);
+  }
+  const raw = input as Record<string, unknown>;
+  const clientId = typeof raw.clientId === 'string' ? raw.clientId.trim() : '';
+  const clientSecret = typeof raw.clientSecret === 'string' ? raw.clientSecret.trim() : '';
+  if (!/^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
+    throw new YoutubeOAuthError('Google OAuth Client ID tidak valid. Gunakan Web application Client ID.', 400);
+  }
+  if (clientSecret.length < 16 || clientSecret.length > 512) {
+    throw new YoutubeOAuthError('Google OAuth Client Secret tidak valid.', 400);
+  }
+  return { clientId, clientSecret };
+}
+
+function deriveYoutubeSecret(clientId: string, clientSecret: string, purpose: string): Buffer {
+  return createHmac('sha256', clientSecret)
+    .update('kantor-ai-3d:youtube-oauth:' + clientId + ':' + purpose)
+    .digest();
+}
+
 export interface YoutubeConnectionDocument extends Record<string, unknown> {
   ownerUid: string;
   channelId: YoutubeChannelId;
@@ -63,61 +123,104 @@ export function isYoutubePrivacyStatus(value: unknown): value is YoutubePrivacyS
   return value === 'private' || value === 'unlisted' || value === 'public';
 }
 
-export function getYoutubeOAuthConfig(): YoutubeOAuthConfig {
-  const clientId = (process.env.YOUTUBE_CLIENT_ID ?? '').trim();
-  const clientSecret = (process.env.YOUTUBE_CLIENT_SECRET ?? '').trim();
-  const redirectUri = (process.env.YOUTUBE_REDIRECT_URI ?? '').trim();
-  const stateSecret = (process.env.YOUTUBE_OAUTH_STATE_SECRET ?? '').trim();
-  const encryptionHex = (process.env.YOUTUBE_TOKEN_ENCRYPTION_KEY ?? '').trim();
-  const projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim();
+function youtubeOAuthCredentialsUrl(uid: string, projectId: string): string {
+  return (
+    'https://firestore.googleapis.com/v1/projects/' +
+    encodeURIComponent(projectId) +
+    '/databases/(default)/documents/users/' +
+    encodeURIComponent(uid) +
+    '/providerSecrets/' +
+    YOUTUBE_OAUTH_CREDENTIALS_DOC
+  );
+}
 
-  if (!clientId || !clientSecret || !redirectUri || !stateSecret) {
+export async function getYoutubeOAuthClientCredentials(
+  uid: string,
+  firebaseIdToken: string,
+  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim()
+): Promise<YoutubeOAuthClientCredentials | null> {
+  const response = await firestoreRequest(
+    youtubeOAuthCredentialsUrl(uid, projectId),
+    firebaseIdToken,
+    { method: 'GET' }
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const detail = await response.text();
     throw new YoutubeOAuthError(
-      'Integrasi YouTube belum lengkap. Atur YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REDIRECT_URI, dan YOUTUBE_OAUTH_STATE_SECRET di Netlify.',
-      503
+      'Firestore tidak dapat membaca pengaturan OAuth akun ini (HTTP ' +
+        response.status +
+        '): ' + detail.slice(0, 180),
+      response.status === 401 || response.status === 403 ? 403 : 502
     );
   }
-
-  let parsedRedirect: URL;
+  const document = decodeFirestoreDocument(await response.json());
   try {
-    parsedRedirect = new URL(redirectUri);
+    return validateYoutubeOAuthClientCredentials(document);
   } catch {
-    throw new YoutubeOAuthError('YOUTUBE_REDIRECT_URI harus berupa URL absolut yang valid.', 503);
+    return null;
   }
-  if (
-    parsedRedirect.protocol !== 'https:' &&
-    parsedRedirect.hostname !== 'localhost' &&
-    parsedRedirect.hostname !== '127.0.0.1'
-  ) {
-    throw new YoutubeOAuthError('YOUTUBE_REDIRECT_URI produksi harus menggunakan HTTPS.', 503);
-  }
-  if (stateSecret.length < 32) {
-    throw new YoutubeOAuthError('YOUTUBE_OAUTH_STATE_SECRET minimal 32 karakter acak.', 503);
-  }
-  if (!/^[a-f0-9]{64}$/i.test(encryptionHex)) {
+}
+
+export async function saveYoutubeOAuthClientCredentials(
+  uid: string,
+  firebaseIdToken: string,
+  input: unknown,
+  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim()
+): Promise<YoutubeOAuthClientCredentials> {
+  const credentials = validateYoutubeOAuthClientCredentials(input);
+  const fields = {
+    clientId: { stringValue: credentials.clientId },
+    clientSecret: { stringValue: credentials.clientSecret },
+    updatedAt: { timestampValue: new Date().toISOString() },
+  };
+  const response = await firestoreRequest(
+    youtubeOAuthCredentialsUrl(uid, projectId),
+    firebaseIdToken,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields }),
+    }
+  );
+  if (!response.ok) {
+    const detail = await response.text();
     throw new YoutubeOAuthError(
-      'YOUTUBE_TOKEN_ENCRYPTION_KEY harus berisi 64 karakter heksadesimal (32 byte).',
+      'Firestore gagal menyimpan Google OAuth Client ID/Secret (HTTP ' +
+        response.status +
+        '): ' + detail.slice(0, 200),
+      response.status === 401 || response.status === 403 ? 403 : 502
+    );
+  }
+  return credentials;
+}
+
+export async function getYoutubeOAuthConfig(
+  uid: string,
+  firebaseIdToken: string
+): Promise<YoutubeOAuthConfig> {
+  const credentials = await getYoutubeOAuthClientCredentials(uid, firebaseIdToken);
+  if (!credentials) {
+    throw new YoutubeOAuthError(
+      'Google OAuth belum diatur. Masukkan Web Client ID dan Client Secret pada Pengaturan → YouTube.',
       503
     );
   }
-
   return {
-    clientId,
-    clientSecret,
-    redirectUri,
-    stateSecret,
-    encryptionKey: Buffer.from(encryptionHex, 'hex'),
-    projectId,
+    clientId: credentials.clientId,
+    clientSecret: credentials.clientSecret,
+    redirectUri: getYoutubeRedirectUri(),
+    stateSecret: deriveYoutubeSecret(credentials.clientId, credentials.clientSecret, 'state').toString('base64url'),
+    encryptionKey: deriveYoutubeSecret(credentials.clientId, credentials.clientSecret, 'refresh-token'),
+    projectId: (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim(),
   };
 }
 
-export function isYoutubeOAuthConfigured(): boolean {
-  try {
-    getYoutubeOAuthConfig();
-    return true;
-  } catch {
-    return false;
-  }
+export async function isYoutubeOAuthConfigured(
+  uid: string,
+  firebaseIdToken: string
+): Promise<boolean> {
+  return Boolean(await getYoutubeOAuthClientCredentials(uid, firebaseIdToken));
 }
 
 export function createYoutubeOAuthState(

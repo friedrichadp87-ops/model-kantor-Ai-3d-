@@ -1,4 +1,5 @@
 import type { ShortsChannelId } from '../office/shortsFactory';
+import { auth } from './client';
 import type { PipelineYoutubeMetadata } from '../office/productionPipeline';
 
 export interface YoutubeUploadOptions {
@@ -25,8 +26,16 @@ export async function uploadVideoToYoutube(options: YoutubeUploadOptions): Promi
   if (videoBlob.size > 256 * 1024 * 1024 * 1024) {
     throw new Error('Ukuran video melebihi batas YouTube 256 GB.');
   }
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi Kantor AI berakhir. Masuk kembali sebelum upload YouTube.');
+  const firebaseToken = await user.getIdToken();
+  const authHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer ' + firebaseToken,
+  };
   const tokenResponse = await fetch('/api/youtube/access-token', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    headers: authHeaders,
     body: JSON.stringify({ channelId: options.channelId }),
   });
   const tokenData = await tokenResponse.json() as { accessToken?: string; error?: string };
@@ -78,7 +87,8 @@ export async function uploadVideoToYoutube(options: YoutubeUploadOptions): Promi
   }
   const videoUrl = `https://www.youtube.com/watch?v=${result.id}`;
   const historyResponse = await fetch('/api/youtube/uploads/record', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    headers: authHeaders,
     body: JSON.stringify({
       channelId: options.channelId, videoId: result.id, title,
       description, privacyStatus: options.privacyStatus, status: 'uploaded', runId: options.runId,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, Loader2, Link2, ShieldCheck, Unplug, Youtube } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, Save, ShieldCheck, Unplug, Youtube } from 'lucide-react';
+import { auth } from '../firebase/client';
 import type { LightingPreset } from '../office/types';
 import type { ShortsChannelId } from '../office/shortsFactory';
 
@@ -24,9 +25,28 @@ const CHANNELS: Array<{ id: ShortsChannelId; name: string; hint: string }> = [
   { id: 'bible-facts-mysteries', name: 'Bible Facts & Mysteries', hint: 'Lantai 3' },
 ];
 
+async function youtubeApiRequest(path: string, init: RequestInit = {}): Promise<Response> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login Kantor AI sudah berakhir. Silakan masuk kembali.');
+  const token = await user.getIdToken();
+  return fetch(path, {
+    ...init,
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      ...(init.headers ?? {}),
+    },
+  });
+}
+
 export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPanelProps) {
   const isDark = lighting === 'malam';
   const [configured, setConfigured] = useState(false);
+  const [redirectUri, setRedirectUri] = useState(() => window.location.origin + '/');
+  const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
+  const [showClientSecret, setShowClientSecret] = useState(false);
+  const [savingCredentials, setSavingCredentials] = useState(false);
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -37,10 +57,11 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
   const refresh = useCallback(async () => {
     if (!signedIn) return;
     try {
-      const response = await fetch('/api/youtube/status', { cache: 'no-store' });
-      const data = await response.json() as { configured?: boolean; channels?: ChannelConnection[]; error?: string };
+      const response = await youtubeApiRequest('/api/youtube/status', { cache: 'no-store' });
+      const data = await response.json() as { configured?: boolean; channels?: ChannelConnection[]; redirectUri?: string; error?: string };
       if (!response.ok) throw new Error(data.error || 'Gagal memeriksa koneksi YouTube.');
       setConfigured(data.configured === true);
+      setRedirectUri(data.redirectUri ?? '');
       setChannels(data.channels ?? []);
       setError(null);
     } catch (err) {
@@ -50,11 +71,37 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  const saveCredentials = async () => {
+    setSavingCredentials(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await youtubeApiRequest('/api/youtube/oauth/config', {
+        method: 'POST',
+        body: JSON.stringify({ clientId, clientSecret }),
+      });
+      const data = await response.json() as { ok?: boolean; reconnectRequired?: boolean; error?: string };
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Gagal menyimpan OAuth Client ID dan Secret.');
+      setClientSecret('');
+      setConfigured(true);
+      setNotice(
+        data.reconnectRequired
+          ? 'Konfigurasi diperbarui. Hubungkan ulang channel YouTube agar token lama diperbarui.'
+          : 'Google OAuth Client ID dan Secret berhasil disimpan di Firestore akun Anda.'
+      );
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan konfigurasi OAuth.');
+    } finally {
+      setSavingCredentials(false);
+    }
+  };
+
   const connect = async (channelId: ShortsChannelId) => {
     setBusy(channelId); setError(null); setNotice(null);
     try {
-      const response = await fetch('/api/youtube/oauth/start', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const response = await youtubeApiRequest('/api/youtube/oauth/start', {
+        method: 'POST',
         body: JSON.stringify({ channelId }),
       });
       const data = await response.json() as { authorizationUrl?: string; error?: string };
@@ -69,8 +116,8 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
   const update = async (channel: ChannelConnection, patch: Partial<ChannelConnection>) => {
     setBusy(channel.channelId); setError(null); setNotice(null);
     try {
-      const response = await fetch('/api/youtube/connections/config', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const response = await youtubeApiRequest('/api/youtube/connections/config', {
+        method: 'POST',
         body: JSON.stringify({ channelId: channel.channelId, ...patch }),
       });
       const data = await response.json() as { error?: string };
@@ -86,8 +133,9 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
     if (!window.confirm('Putuskan koneksi YouTube untuk channel ini? Agen tidak dapat mengunggah lagi sampai akun dihubungkan ulang.')) return;
     setBusy(channelId); setError(null);
     try {
-      const response = await fetch('/api/youtube/connections/disconnect', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channelId }),
+      const response = await youtubeApiRequest('/api/youtube/connections/disconnect', {
+        method: 'POST',
+        body: JSON.stringify({ channelId }),
       });
       const data = await response.json() as { error?: string };
       if (!response.ok) throw new Error(data.error || 'Gagal memutus koneksi YouTube.');
@@ -112,10 +160,77 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
           </div>
         </div>
         {!signedIn && <p className="mt-3 text-xs text-amber-500">Masuk ke Kantor AI terlebih dahulu untuk menghubungkan kanal.</p>}
+        {signedIn && (
+          <div className="mt-3 space-y-2 rounded-md border border-slate-500/25 p-3">
+            <div>
+              <h4 className="text-xs font-semibold">Pengaturan Google OAuth (cukup sekali)</h4>
+              <p className={`mt-1 text-[10px] leading-relaxed ${muted}`}>
+                Masukkan Web application Client ID dan Client Secret dari Google Cloud. Nilai disimpan pada Firestore privat akun ini; tidak perlu membuat variabel OAuth di Netlify.
+              </p>
+            </div>
+            <label className={`block text-[11px] ${muted}`}>
+              Google OAuth Web Client ID
+              <input
+                value={clientId}
+                onChange={(event) => setClientId(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={configured ? "Client ID sudah tersimpan · isi untuk mengganti" : "123456789-....apps.googleusercontent.com"}
+                className={`mt-1 w-full rounded-md border px-2 py-2 text-xs ${panel}`}
+              />
+            </label>
+            <label className={`block text-[11px] ${muted}`}>
+              Google OAuth Client Secret
+              <div className="mt-1 flex gap-1.5">
+                <input
+                  value={clientSecret}
+                  onChange={(event) => setClientSecret(event.target.value)}
+                  type={showClientSecret ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  placeholder={configured ? 'Client Secret sudah tersimpan · isi hanya jika ingin mengganti' : 'Tempel Client Secret di sini'}
+                  className={`min-w-0 flex-1 rounded-md border px-2 py-2 font-mono text-xs ${panel}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowClientSecret((value) => !value)}
+                  aria-label={showClientSecret ? 'Sembunyikan Client Secret' : 'Tampilkan Client Secret'}
+                  className="rounded-md border border-slate-500/30 px-2"
+                >
+                  {showClientSecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            </label>
+            <div className={`rounded-md border border-slate-500/25 p-2 text-[10px] ${muted}`}>
+              <div className="font-semibold">Authorized redirect URI</div>
+              <div className="mt-1 break-all font-mono">{redirectUri || 'Memeriksa alamat aplikasi...'}</div>
+              <button
+                type="button"
+                disabled={!redirectUri}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(redirectUri);
+                  setNotice('Redirect URI disalin. Tempelkan pada Google Cloud → OAuth Client → Authorized redirect URIs.');
+                }}
+                className="mt-1 text-sky-500 underline disabled:opacity-40"
+              >
+                Salin Redirect URI
+              </button>
+              <p className="mt-1">Masukkan alamat ini satu kali di Google Cloud → Credentials → OAuth 2.0 Client ID → Authorized redirect URIs.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void saveCredentials()}
+              disabled={savingCredentials || !clientId.trim() || !clientSecret.trim()}
+              className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-40"
+            >
+              {savingCredentials ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+              Simpan Pengaturan Google OAuth
+            </button>
+            {configured && <span className="ml-2 text-[10px] text-emerald-500">● Konfigurasi tersimpan di akun</span>}
+          </div>
+        )}
         {signedIn && !configured && (
-          <div className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs">
-            Konfigurasi OAuth server belum lengkap. Admin perlu mengisi YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET,
-            YOUTUBE_REDIRECT_URI, YOUTUBE_OAUTH_STATE_SECRET, dan YOUTUBE_TOKEN_ENCRYPTION_KEY di Netlify.
+          <div className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[10px]">
+            Setelah Client ID dan Secret disimpan, tombol Hubungkan YouTube akan aktif.
           </div>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -124,7 +239,7 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
           </span>
           <button type="button" onClick={() => void refresh()} className={`text-[11px] underline ${muted}`}>Periksa ulang</button>
           <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-sky-500 underline">
-            Google Cloud Credentials <ExternalLink className="h-3 w-3" />
+            Buat / kelola OAuth Client di Google Cloud <ExternalLink className="h-3 w-3" />
           </a>
         </div>
       </div>
