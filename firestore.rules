@@ -7,8 +7,8 @@ service cloud.firestore {
     // AI CONTENT FACTORY & KANTOR AI 3D — OWNER WORKSPACE
     // Login provider: Firebase Authentication Google only.
     // All records are scoped below users/{uid}.
-    // Never store YouTube OAuth access/refresh tokens, API secrets,
-    // service-account keys, or AI provider secrets in Firestore.
+    // OAuth tokens and service-account keys remain server-side. Provider API keys
+    // are stored only in each Google owner's private users/{uid}/providerSecrets doc.
     // ------------------------------------------------------------
 
     function isGoogleOwner(uid) {
@@ -861,18 +861,37 @@ service cloud.firestore {
 
     // ------------------------------------------------------------
     // VALIDATOR KHUSUS KANTOR AI 3D
-    // Tidak menyimpan API key Gemini / ElevenLabs di Firestore.
+    // API keys are account-owned and limited to the provider slots used by the app.
     // ------------------------------------------------------------
 
+    function validProviderKeyField(data, field) {
+      return !(field in data)
+        || (data[field] is string
+          && data[field].size() >= 8
+          && data[field].size() <= 4096);
+    }
+
     function validProviderSecretVault(data) {
-      return hasKeys(
-          data,
-          ['encryptedPayload', 'updatedAt'],
-          ['encryptedPayload', 'updatedAt']
-        )
-        && data.encryptedPayload is string
-        && data.encryptedPayload.size() > 0
-        && data.encryptedPayload.size() <= 100000
+      return hasKeys(data, ['apiKeys', 'updatedAt'], ['apiKeys', 'updatedAt'])
+        && data.apiKeys is map
+        && data.apiKeys.keys().hasOnly([
+          'GEMINI_API_KEY',
+          'GEMINI_API_KEY_DAILY_FAITH',
+          'GEMINI_API_KEY_STORIES_3D',
+          'GEMINI_API_KEY_FACTS_MYSTERIES',
+          'ELEVENLABS_API_KEY',
+          'ELEVENLABS_API_KEY_DAILY_FAITH',
+          'ELEVENLABS_API_KEY_STORIES_3D',
+          'ELEVENLABS_API_KEY_FACTS_MYSTERIES'
+        ])
+        && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY')
+        && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY_DAILY_FAITH')
+        && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY_STORIES_3D')
+        && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY_FACTS_MYSTERIES')
+        && validProviderKeyField(data.apiKeys, 'ELEVENLABS_API_KEY')
+        && validProviderKeyField(data.apiKeys, 'ELEVENLABS_API_KEY_DAILY_FAITH')
+        && validProviderKeyField(data.apiKeys, 'ELEVENLABS_API_KEY_STORIES_3D')
+        && validProviderKeyField(data.apiKeys, 'ELEVENLABS_API_KEY_FACTS_MYSTERIES')
         && data.updatedAt is timestamp;
     }
 
@@ -1412,7 +1431,7 @@ service cloud.firestore {
 
     // ------------------------------------------------------------
     // PRIVATE PROVIDER API KEYS
-    // Ciphertext only; plaintext API keys remain server-side.
+    // Owner-only Firestore map. Google sign-in owner may read/write own keys only.
     // ------------------------------------------------------------
 
     match /users/{uid}/providerSecrets/{docId} {
