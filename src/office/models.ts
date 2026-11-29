@@ -512,6 +512,49 @@ function buildTowerCoreStructure(
     elevatorCab.add(post);
   });
 
+  // Boss Friedrich: a static, low-poly executive avatar that rides inside the cab.
+  // It has no idle animation; only the elevator group moves during a commanded visit.
+  const bossFriedrich = new THREE.Group();
+  bossFriedrich.name = "boss_friedrich";
+  const bossSuit = new THREE.MeshStandardMaterial({ color: 0x172554, roughness: 0.68, metalness: 0.04 });
+  const bossShirt = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.74 });
+  const bossSkin = new THREE.MeshStandardMaterial({ color: 0xd7a27e, roughness: 0.82 });
+  const bossHair = new THREE.MeshStandardMaterial({ color: 0x211b1b, roughness: 0.9 });
+  const bossAccent = new THREE.MeshStandardMaterial({ color: 0xc89d46, roughness: 0.34, metalness: 0.58 });
+  const addBossPart = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    position: [number, number, number],
+    rotation: [number, number, number] = [0, 0, 0]
+  ) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(...position);
+    mesh.rotation.set(...rotation);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    bossFriedrich.add(mesh);
+    return mesh;
+  };
+
+  addBossPart(new THREE.CylinderGeometry(0.17, 0.21, 0.56, 12), bossSuit, [0, 1.05, 0]);
+  addBossPart(new THREE.BoxGeometry(0.13, 0.3, 0.035), bossShirt, [0, 1.1, 0.18]);
+  addBossPart(new THREE.BoxGeometry(0.045, 0.2, 0.025), bossAccent, [0, 1.1, 0.205]);
+  addBossPart(new THREE.SphereGeometry(0.16, 12, 10), bossSkin, [0, 1.52, 0]);
+  addBossPart(new THREE.SphereGeometry(0.165, 12, 8), bossHair, [0, 1.62, -0.018]);
+  addBossPart(new THREE.CapsuleGeometry(0.052, 0.29, 4, 7), bossSuit, [-0.235, 1.06, 0], [0, 0, -0.12]);
+  addBossPart(new THREE.CapsuleGeometry(0.052, 0.29, 4, 7), bossSuit, [0.235, 1.06, 0], [0, 0, 0.12]);
+  addBossPart(new THREE.SphereGeometry(0.055, 8, 6), bossSkin, [-0.245, 0.84, 0.01]);
+  addBossPart(new THREE.SphereGeometry(0.055, 8, 6), bossSkin, [0.245, 0.84, 0.01]);
+  addBossPart(new THREE.CylinderGeometry(0.065, 0.075, 0.34, 8), bossSuit, [-0.09, 0.48, 0]);
+  addBossPart(new THREE.CylinderGeometry(0.065, 0.075, 0.34, 8), bossSuit, [0.09, 0.48, 0]);
+  addBossPart(new THREE.BoxGeometry(0.14, 0.08, 0.2), mats.matteBlackMetal, [-0.09, 0.25, 0.035]);
+  addBossPart(new THREE.BoxGeometry(0.14, 0.08, 0.2), mats.matteBlackMetal, [0.09, 0.25, 0.035]);
+  addBossPart(new THREE.BoxGeometry(0.12, 0.075, 0.035), bossAccent, [0.12, 1.14, 0.19]);
+
+  bossFriedrich.position.set(0, 0.08, -0.12);
+  bossFriedrich.scale.setScalar(0.88);
+  elevatorCab.add(bossFriedrich);
+
   shaftGroup.add(elevatorCab);
   towerSpine.add(shaftGroup);
 
