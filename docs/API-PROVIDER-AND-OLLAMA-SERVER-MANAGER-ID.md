@@ -27,13 +27,14 @@ Jangan mengunggah nilai PROVIDER_SECRETS_ENCRYPTION_KEY ke GitHub, chat, atau ko
 
 ### Memasukkan API key
 
-1. Login dengan akun Firebase pemilik yang diizinkan.
-2. Buka Pengaturan → API Key Manager.
-3. Tempel Gemini API key pada slot global atau slot khusus lantai.
-4. Tempel ElevenLabs API key pada slot global atau slot khusus lantai bila akan digunakan.
-5. Tekan Simpan API Key.
+Ada dua cara yang memakai vault Firestore terenkripsi yang sama:
 
-Urutan pemakaian: kunci khusus lantai diprioritaskan untuk channel tersebut; jika tidak tersedia, server memakai kunci global. Environment Variables lama tetap menjadi fallback. API key yang disimpan melalui menu diprioritaskan dibanding Environment Variables untuk slot yang sama.
+1. Saat Panduan Awal dibuka, pada Langkah 2 tempel Gemini API key ke empat kolom password yang tersedia. Isi GEMINI_API_KEY sebagai kunci utama; tiga key khusus lantai bersifat opsional.
+2. Tekan **Simpan Semua API Key**. Form mengambil status dari endpoint server, lalu server mengenkripsi nilai dengan AES-256-GCM sebelum menulisnya ke Firestore.
+3. Form hanya menampilkan status **Tersimpan di Firestore** atau **Aktif dari Environment**. Nilai API key yang sudah ada tidak dikirim kembali ke browser; kolom hanya menampilkan placeholder. Tempel nilai baru bila ingin mengganti key.
+4. Untuk ElevenLabs, buka Pengaturan → API Key Manager, tempel key global atau khusus lantai, lalu tekan Simpan API Key.
+
+Dokumen Firestore yang digunakan adalah users/{uid}/providerSecrets/apiKeys, terpisah untuk setiap akun pemilik. Semua endpoint provider mengambil vault milik UID Firebase yang sedang login.
 
 API key tidak dikirim kembali ke browser. API Key Manager pada implementasi ini mendukung Gemini dan ElevenLabs yang sudah terintegrasi dalam backend. Edge-TTS tidak membutuhkan API key. Claude, Groq, dan OpenRouter belum diintegrasikan sebagai provider backend aktif pada cabang ini.
 
@@ -100,3 +101,10 @@ Perintah Matikan hanya menghentikan proses Ollama, bukan mematikan atau me-resta
 ## 4. Catatan pengujian
 
 GitHub CI perlu menjalankan pemeriksaan TypeScript, unit test, dan production build. Uji aktual Ollama memerlukan Worker aktif pada perangkat, service-account Firebase yang benar, dan model lokal yang sudah diunduh. Worker belum dapat dinyatakan live-tested sampai langkah tersebut dilakukan pada komputer Anda.
+## 5. Form Gemini di Panduan Awal dan rute seluruh agen
+
+- Form pada Langkah 2 memakai endpoint autentikasi yang sama dengan API Key Manager; browser tidak membaca atau menyimpan nilai API key langsung ke Firestore.
+- Middleware server memuat vault Firestore akun yang login ke konteks permintaan. Karena itu pekerjaan agen yang memakai endpoint provider pada Lantai 1, 2, dan 3 mendapatkan key dari konteks tersebut.
+- Urutan Gemini: key khusus channel/lantai dari Firestore, kemudian Environment Variable untuk slot khusus itu; bila tidak tersedia, key global dari Firestore, kemudian Environment Variable global.
+- Semua agen pada satu lantai memakai rute channel lantai itu melalui endpoint tugas server. Mode Ollama lokal tidak memakai Gemini kecuali routing Otomatis jatuh ke fallback Gemini.
+- Bila Firestore tidak dapat dibaca, server tetap dapat berjalan menggunakan Environment Variables yang telah dikonfigurasi. Kunci enkripsi server wajib tersedia agar vault Firestore dapat dibaca dan ditulis.
