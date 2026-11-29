@@ -9,6 +9,7 @@ import {
   Download,
   Loader2,
   LogIn,
+  KeyRound,
   RefreshCw,
   RotateCcw,
   Save,
@@ -40,9 +41,11 @@ import {
 } from '../office/providerConfig';
 import type { LightingPreset } from '../office/types';
 import { YoutubeSettingsPanel } from './YoutubeSettingsPanel';
+import { ProviderSecretsManager } from './ProviderSecretsManager';
+import { OllamaDeviceManager } from './OllamaDeviceManager';
 import { buildEdgeTtsPayload, generateEdgeTtsAudio } from '../office/edgeTtsClient';
 
-export type ProviderTab = 'ollama' | 'gemini' | 'elevenlabs' | 'firebase' | 'youtube';
+export type ProviderTab = 'ollama' | 'devices' | 'secrets' | 'gemini' | 'elevenlabs' | 'firebase' | 'youtube';
 
 interface ProviderSettingsDrawerProps {
   lighting: LightingPreset;
@@ -495,6 +498,8 @@ export function ProviderSettingsDrawer({
           {(
             [
               { id: 'ollama', label: 'Ollama (Localhost)', Icon: Cpu },
+              { id: 'devices', label: 'AI Server Manager', Icon: Server },
+              { id: 'secrets', label: 'API Key Manager', Icon: KeyRound },
               { id: 'gemini', label: 'Gemini API', Icon: Sparkles },
               { id: 'elevenlabs', label: 'Suara & TTS', Icon: Volume2 },
               { id: 'firebase', label: 'Firebase Console', Icon: Cloud },
@@ -586,7 +591,29 @@ export function ProviderSettingsDrawer({
       </div>
 
       {/* Tab Body */}
-      <div className="max-h-[340px] overflow-y-auto p-3.5">
+      <div className="max-h-[420px] overflow-y-auto p-3.5">
+        {activeTab === 'devices' && (
+          <OllamaDeviceManager
+            devices={draft.ollamaDevices}
+            activeDeviceId={draft.activeOllamaDeviceId}
+            onActiveDeviceChange={(activeOllamaDeviceId) => {
+              setDraft((prev) => ({
+                ...prev,
+                activeOllamaDeviceId,
+                ollama: { ...prev.ollama, enabled: activeOllamaDeviceId ? true : prev.ollama.enabled },
+              }));
+              setSaveNotice(null);
+            }}
+            lighting={lighting}
+            onChange={(ollamaDevices) => {
+              setDraft((prev) => ({ ...prev, ollamaDevices }));
+              setSaveNotice(null);
+            }}
+          />
+        )}
+
+        {activeTab === 'secrets' && <ProviderSecretsManager lighting={lighting} />}
+
         {activeTab === 'ollama' && (
           <div className="space-y-3">
             {/* Agent Routing Mode Selector */}
