@@ -356,14 +356,14 @@ function mapGeminiApiError(err: unknown, fallbackLabel: string): { statusCode: n
     return {
       statusCode: 429,
       message:
-        'Batas kuota tercapai atau model ini memerlukan kunci API berbayar di Settings > Secrets.',
+        'Batas kuota tercapai atau model ini memerlukan kunci API Gemini yang aktif di Pengaturan → API Key Manager.',
     };
   }
   if (/403|PERMISSION_DENIED|API_KEY_INVALID/i.test(rawMessage)) {
     return {
       statusCode: 403,
       message:
-        'Akses ditolak. Pastikan kunci API Gemini berbayar telah dikonfigurasi di Settings > Secrets.',
+        'Akses ditolak. Pastikan Gemini API Key di Pengaturan → API Key Manager valid dan kuotanya tersedia.',
     };
   }
   if (rawMessage.trim().startsWith('{')) {
@@ -954,7 +954,8 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
 
   app.get('/api/providers/secrets/status', async (_req, res) => {
     res.json({
-      encryptionConfigured: hasProviderSecretsEncryptionKey(),
+      storageReady: true,
+        storage: 'account-firestore',
       secrets: getProviderSecretStatus(currentProviderSecrets()),
     });
   });
@@ -995,7 +996,8 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
       }
       res.json({
         ok: true,
-        encryptionConfigured: hasProviderSecretsEncryptionKey(),
+        storageReady: true,
+        storage: 'account-firestore',
         secrets: getProviderSecretStatus(updated),
       });
     } catch (error) {
@@ -1117,7 +1119,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     } catch (err) {
       const mapped = mapGeminiApiError(
         err,
-        'Gagal menguji koneksi Gemini API. Periksa GEMINI_API_KEY di Settings > Secrets.'
+        'Gagal menguji koneksi Gemini API. Periksa Gemini API Key di Pengaturan → API Key Manager.'
       );
       res.status(mapped.statusCode).json({ error: mapped.message });
     }
@@ -1150,7 +1152,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
         res.status(statusCode).json({
           error:
             response.status === 401
-              ? 'Kunci ELEVENLABS_API_KEY tidak valid. Periksa kembali di Settings > Secrets.'
+              ? 'Kunci ELEVENLABS_API_KEY tidak valid. Periksa kembali Gemini API Key pada Pengaturan → API Key Manager.'
               : `Gagal mengambil daftar suara ElevenLabs (HTTP ${response.status}).`,
         });
         return;
@@ -1233,7 +1235,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
         res.status(statusCode).json({
           error:
             response.status === 401
-              ? `Kunci ${resolvedKey.keySlotUsed} ditolak oleh ElevenLabs. Periksa di Settings > Secrets.`
+              ? `Kunci ${resolvedKey.keySlotUsed} ditolak oleh ElevenLabs. Periksa kunci pada Pengaturan → API Key Manager.`
               : response.status === 429
               ? 'Kuota karakter ElevenLabs habis atau batas permintaan tercapai.'
               : `ElevenLabs TTS gagal (HTTP ${response.status}). Pastikan Voice ID valid.`,
