@@ -440,11 +440,10 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
       try {
         providerSecrets = await loadProviderSecrets(claims.sub, match[1].trim());
       } catch (secretError) {
-        // A secret-store outage must not block non-provider tasks; environment secrets remain available.
-        console.warn(
-          'Provider secret store could not be loaded:',
-          secretError instanceof Error ? secretError.message : 'unknown error'
-        );
+        // Non-provider API routes may still run, but the API Key Manager will surface this issue.
+        const detail = secretError instanceof Error ? secretError.message : 'Penyimpanan API Key tidak dapat dibaca.';
+        res.locals.providerSecretsLoadError = detail;
+        console.warn('Account provider keys could not be loaded:', detail);
       }
       providerSecretContext.run(providerSecrets, () => next());
     } catch {
@@ -953,9 +952,14 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
   }
 
   app.get('/api/providers/secrets/status', async (_req, res) => {
+    const loadError = res.locals.providerSecretsLoadError;
+    if (typeof loadError === 'string' && loadError) {
+      res.status(403).json({ error: loadError });
+      return;
+    }
     res.json({
       storageReady: true,
-        storage: 'account-firestore',
+      storage: 'account-firestore',
       secrets: getProviderSecretStatus(currentProviderSecrets()),
     });
   });
