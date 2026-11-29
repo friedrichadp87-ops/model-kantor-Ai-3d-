@@ -15,6 +15,7 @@ import type {
   OrchestratorStageEvent,
 } from './components/ProductionOrchestratorDrawer';
 import {
+  auth,
   deleteMasterBibleFromFirestore,
   loadMasterBibleFromFirestore,
   subscribeAuthUser,
@@ -1690,9 +1691,12 @@ export default function App() {
       viewportRef.current?.startAgentTask(floorId, agentId, taskId, prompt);
 
       // Browser-direct Ollama path (allows Cloud preview to call user's PC localhost Ollama with CORS enabled)
+      const selectedOllamaDevice = providerConfig.activeOllamaDeviceId
+        ? providerConfig.ollamaDevices.find((device) => device.id === providerConfig.activeOllamaDeviceId)
+        : undefined;
       const useBrowserOllama =
         providerConfig.ollama.enabled &&
-        providerConfig.ollama.connectionMode === 'browser' &&
+        (providerConfig.ollama.connectionMode === 'browser' || Boolean(selectedOllamaDevice)) &&
         providerConfig.llmRouting !== 'gemini';
 
       if (useBrowserOllama) {
@@ -1707,22 +1711,35 @@ export default function App() {
         )}`;
 
         try {
+          const ollamaEndpoint = selectedOllamaDevice
+            ? selectedOllamaDevice.workerUrl.replace(/\/+$/, '') + '/api/device/ollama/chat'
+            : providerConfig.ollama.baseUrl.replace(/\/+$/, '') + '/api/chat';
+          const ollamaHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (selectedOllamaDevice) {
+            const firebaseToken = await auth.currentUser?.getIdToken();
+            if (!firebaseToken) throw new Error('Sesi Firebase tidak tersedia untuk perangkat Ollama.');
+            ollamaHeaders.Authorization = 'Bearer ' + firebaseToken;
+          }
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 30000);
-          const ollamaRes = await fetch(`${providerConfig.ollama.baseUrl}/api/chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model: providerConfig.ollama.model,
-              stream: false,
-              messages: [
-                { role: 'system', content: systemInstruction },
-                { role: 'user', content: prompt },
-              ],
-            }),
-            signal: controller.signal,
-          });
-          clearTimeout(timer);
+          const timer = setTimeout(() => controller.abort(), 180000);
+          let ollamaRes: Response;
+          try {
+            ollamaRes = await fetch(ollamaEndpoint, {
+              method: 'POST',
+              headers: ollamaHeaders,
+              body: JSON.stringify({
+                model: providerConfig.ollama.model,
+                stream: false,
+                messages: [
+                  { role: 'system', content: systemInstruction },
+                  { role: 'user', content: prompt },
+                ],
+              }),
+              signal: controller.signal,
+            });
+          } finally {
+            clearTimeout(timer);
+          }
 
           if (ollamaRes.ok) {
             const ollamaData = (await ollamaRes.json()) as {
@@ -1734,7 +1751,7 @@ export default function App() {
               const completedOllamaEntry: TaskEntry = {
                 ...newEntry,
                 status: 'completed',
-                output: `[Lantai ${floorId} · Ollama Lokal · ${providerConfig.ollama.model}]\n${text}`,
+                output: `[Lantai ${floorId} · Ollama Lokal${selectedOllamaDevice ? ' · ' + selectedOllamaDevice.name : ''} · ${providerConfig.ollama.model}]\n${text}`,
                 completedAt: new Date().toISOString(),
               };
               setTasksByFloorAgent((prev) => ({
@@ -1761,7 +1778,9 @@ export default function App() {
           }
         } catch {
           if (providerConfig.llmRouting === 'ollama') {
-            const errMessage = `Gagal terhubung ke Ollama lokal (${providerConfig.ollama.baseUrl}) dari browser. Pastikan "OLLAMA_ORIGINS=*" aktif atau ganti routing ke Otomatis.`;
+            const errMessage = selectedOllamaDevice
+              ? `Tidak dapat menghubungi Worker pada perangkat ${selectedOllamaDevice.name}. Pastikan komputer menyala, Worker berjalan, dan URL HTTPS/CORS sudah benar.`
+              : `Gagal terhubung ke Ollama lokal (${providerConfig.ollama.baseUrl}) dari browser. Pastikan "OLLAMA_ORIGINS=*" aktif atau ganti routing ke Otomatis.`;
             setTasksByFloorAgent((prev) => ({
               ...prev,
               [floorKey]: (prev[floorKey] ?? []).map((t) =>
