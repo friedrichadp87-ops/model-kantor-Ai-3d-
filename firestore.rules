@@ -864,6 +864,18 @@ service cloud.firestore {
     // Tidak menyimpan API key Gemini / ElevenLabs di Firestore.
     // ------------------------------------------------------------
 
+    function validProviderSecretVault(data) {
+      return hasKeys(
+          data,
+          ['encryptedPayload', 'updatedAt'],
+          ['encryptedPayload', 'updatedAt']
+        )
+        && data.encryptedPayload is string
+        && data.encryptedPayload.size() > 0
+        && data.encryptedPayload.size() <= 100000
+        && data.updatedAt is timestamp;
+    }
+
     function validOffice3dWorkspaceSettings(data, uid) {
       return hasKeys(
           data,
@@ -881,7 +893,10 @@ service cloud.firestore {
         && hasKeys(
           data.providerConfig,
           ['llmRouting', 'ollama', 'gemini', 'elevenlabs'],
-          ['llmRouting', 'ollama', 'gemini', 'elevenlabs', 'voiceProvider', 'edgeTts']
+          [
+            'llmRouting', 'ollama', 'gemini', 'elevenlabs',
+            'voiceProvider', 'edgeTts', 'ollamaDevices', 'activeOllamaDeviceId'
+          ]
         )
         && data.providerConfig.llmRouting in ['auto', 'ollama', 'gemini']
         && (!('voiceProvider' in data.providerConfig)
@@ -904,6 +919,16 @@ service cloud.firestore {
           && data.providerConfig.edgeTts.pitch is string
           && data.providerConfig.edgeTts.pitch.size() <= 8
         ))
+        && (!('ollamaDevices' in data.providerConfig) || (
+          data.providerConfig.ollamaDevices is list
+          && data.providerConfig.ollamaDevices.size() <= 12
+        ))
+        && (!('activeOllamaDeviceId' in data.providerConfig)
+          || data.providerConfig.activeOllamaDeviceId == null
+          || (
+            data.providerConfig.activeOllamaDeviceId is string
+            && data.providerConfig.activeOllamaDeviceId.size() <= 80
+          ))
         && data.providerConfig.ollama is map
         && hasKeys(
           data.providerConfig.ollama,
@@ -1383,6 +1408,21 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
 
       allow delete: if false;
+    }
+
+    // ------------------------------------------------------------
+    // PRIVATE PROVIDER API KEYS
+    // Ciphertext only; plaintext API keys remain server-side.
+    // ------------------------------------------------------------
+
+    match /users/{uid}/providerSecrets/{docId} {
+      allow read: if isGoogleOwner(uid) && docId == 'apiKeys';
+
+      allow create, update: if isGoogleOwner(uid)
+        && docId == 'apiKeys'
+        && validProviderSecretVault(request.resource.data);
+
+      allow delete: if isGoogleOwner(uid) && docId == 'apiKeys';
     }
 
     // ------------------------------------------------------------
