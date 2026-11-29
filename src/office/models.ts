@@ -551,7 +551,7 @@ function buildTowerCoreStructure(
   addBossPart(new THREE.BoxGeometry(0.14, 0.08, 0.2), mats.matteBlackMetal, [0.09, 0.25, 0.035]);
   addBossPart(new THREE.BoxGeometry(0.12, 0.075, 0.035), bossAccent, [0.12, 1.14, 0.19]);
 
-  bossFriedrich.position.set(0, 0.08, -0.12);
+  bossFriedrich.position.set(0, -0.08, -0.12);
   bossFriedrich.scale.setScalar(0.88);
   elevatorCab.add(bossFriedrich);
 
