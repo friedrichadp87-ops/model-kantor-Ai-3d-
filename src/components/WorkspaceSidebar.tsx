@@ -2,6 +2,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
+  Crown,
   Clapperboard,
   ClipboardList,
   Cloud,
@@ -48,6 +49,7 @@ interface WorkspaceSidebarProps {
   onSelectFloorView: (view: FloorViewMode) => void;
   onToggleCollapse: () => void;
   onOpenFirebaseAuth: () => void;
+  onOpenBossPanel: () => void;
 }
 
 const DIVISION_ICONS: Record<WorkspaceDivisionId, typeof LayoutGrid> = {
@@ -85,6 +87,7 @@ export function WorkspaceSidebar({
   onSelectFloorView,
   onToggleCollapse,
   onOpenFirebaseAuth,
+  onOpenBossPanel,
 }: WorkspaceSidebarProps) {
   const coreDivisions = WORKSPACE_DIVISIONS.filter((d) => CORE_IDS.has(d.id));
   const floorDivisions = WORKSPACE_DIVISIONS.filter((d) => FLOOR_MENU_IDS.has(d.id));
@@ -268,6 +271,27 @@ export function WorkspaceSidebar({
 
       {/* PWA Install (PC & Android) & Browser Update via officecontent.netlify.app */}
       <PWASidebarAction pwa={pwa} collapsed={collapsed} />
+
+      {/* Boss Friedrich supervisor entry: kept inside the menu, above account login. */}
+      <div className="border-t border-slate-800/80 px-2 py-2">
+        <button
+          type="button"
+          data-testid="sidebar-boss-friedrich-btn"
+          onClick={onOpenBossPanel}
+          title="Buka panel Boss Friedrich"
+          className={`flex w-full items-center rounded-xl border border-amber-400/30 bg-amber-950/25 text-amber-100 transition-colors hover:border-amber-300/60 hover:bg-amber-950/45 focus-visible:outline-2 focus-visible:outline-amber-400 ${
+            collapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-2.5 py-2 text-left'
+          }`}
+        >
+          <Crown className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-semibold">Boss Friedrich</div>
+              <p className="truncate text-[10px] text-amber-100/65">Supervisor · 3 lantai</p>
+            </div>
+          )}
+        </button>
+      </div>
 
       {/* Firebase Authentication Entry / Account Card */}
       <div className="border-t border-slate-800/80 px-2 py-2">

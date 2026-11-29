@@ -2017,6 +2017,7 @@ export default function App() {
         onSelectDivision={handleSelectDivision}
         onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
         onOpenFirebaseAuth={() => setFirebaseModalOpen(true)}
+        onOpenBossPanel={() => viewportRef.current?.openBossPanel()}
         onCloseFirebaseAuth={() => setFirebaseModalOpen(false)}
         onOpenSetupGuide={handleOpenSetupGuide}
         onCloseSetupGuide={handleCloseSetupGuide}

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   BUILDING_FLOORS,
   FLOOR_ORDER,
@@ -11,6 +10,8 @@ import { AGENT_ORDER } from '../office/layout';
 import type { BossFriedrichSnapshot } from '../office/OfficeSceneManager';
 
 interface BossFriedrichPanelProps {
+  isOpen: boolean;
+  onClose: () => void;
   buildingState: BuildingSimulationState | null;
   tasksByFloorAgent: Record<string, TaskEntry[]>;
   boss: BossFriedrichSnapshot;
@@ -57,6 +58,8 @@ function getFloorAudit(
 }
 
 export function BossFriedrichPanel({
+  isOpen,
+  onClose,
   buildingState,
   tasksByFloorAgent,
   boss,
@@ -64,38 +67,17 @@ export function BossFriedrichPanel({
   onStartPatrol,
   onStopPatrol,
 }: BossFriedrichPanelProps) {
-  const [expanded, setExpanded] = useState(false);
   const reportFloor = boss.lastVisitedFloor ?? boss.currentFloor;
   const report = buildingState
     ? getFloorAudit(buildingState, tasksByFloorAgent, reportFloor)
     : null;
   const floor = BUILDING_FLOORS[reportFloor];
 
-  if (!expanded) {
-    return (
-      <button
-        type="button"
-        onClick={() => setExpanded(true)}
-        className="fixed bottom-4 left-4 z-[70] flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl border border-amber-300/50 bg-slate-950/90 px-3 py-2.5 text-left text-white shadow-2xl backdrop-blur-xl transition hover:bg-slate-900"
-        aria-label="Buka panel Boss Friedrich"
-      >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400 font-black text-slate-950 shadow">
-          BF
-        </span>
-        <span className="min-w-0">
-          <span className="block text-sm font-bold">Boss Friedrich</span>
-          <span className="block max-w-56 truncate text-xs text-slate-300">
-            {boss.isMoving ? `Lift menuju Lantai ${boss.targetFloor ?? ''}` : boss.status}
-          </span>
-        </span>
-        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${boss.isMoving ? 'animate-pulse bg-amber-300' : 'bg-emerald-400'}`} />
-      </button>
-    );
-  }
+  if (!isOpen) return null;
 
   return (
     <section
-      className="fixed bottom-4 left-4 z-[70] w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950/95 text-white shadow-2xl backdrop-blur-2xl"
+      className="fixed bottom-4 right-4 z-[70] max-h-[85vh] w-[min(360px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-slate-700/80 bg-slate-950/95 text-white shadow-2xl backdrop-blur-2xl"
       aria-label="Panel pengawasan Boss Friedrich"
     >
       <header className="flex items-center justify-between gap-3 border-b border-slate-700 px-4 py-3">
@@ -110,7 +92,7 @@ export function BossFriedrichPanel({
         </div>
         <button
           type="button"
-          onClick={() => setExpanded(false)}
+          onClick={onClose}
           className="rounded-lg px-2 py-1 text-slate-300 hover:bg-slate-800"
           aria-label="Tutup panel Boss Friedrich"
         >

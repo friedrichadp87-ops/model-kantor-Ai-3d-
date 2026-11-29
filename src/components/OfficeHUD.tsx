@@ -117,6 +117,7 @@ interface OfficeHUDProps {
   onSelectDivision: (divisionId: WorkspaceDivisionId) => void;
   onToggleSidebar: () => void;
   onOpenFirebaseAuth: () => void;
+  onOpenBossPanel: () => void;
   onCloseFirebaseAuth: () => void;
   onOpenSetupGuide: () => void;
   onCloseSetupGuide: (dontShowAgain: boolean) => void;
@@ -247,6 +248,7 @@ export function OfficeHUD({
   onSelectDivision,
   onToggleSidebar,
   onOpenFirebaseAuth,
+  onOpenBossPanel,
   onCloseFirebaseAuth,
   onOpenSetupGuide,
   onCloseSetupGuide,
@@ -330,6 +332,7 @@ export function OfficeHUD({
         onSelectFloorView={onSelectFloorView}
         onToggleCollapse={onToggleSidebar}
         onOpenFirebaseAuth={onOpenFirebaseAuth}
+        onOpenBossPanel={onOpenBossPanel}
       />
 
       <div
