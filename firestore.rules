@@ -881,9 +881,29 @@ service cloud.firestore {
         && hasKeys(
           data.providerConfig,
           ['llmRouting', 'ollama', 'gemini', 'elevenlabs'],
-          ['llmRouting', 'ollama', 'gemini', 'elevenlabs']
+          ['llmRouting', 'ollama', 'gemini', 'elevenlabs', 'voiceProvider', 'edgeTts']
         )
         && data.providerConfig.llmRouting in ['auto', 'ollama', 'gemini']
+        && (!('voiceProvider' in data.providerConfig)
+          || data.providerConfig.voiceProvider in ['edge-tts', 'elevenlabs'])
+        && (!('edgeTts' in data.providerConfig) || (
+          data.providerConfig.edgeTts is map
+          && hasKeys(
+            data.providerConfig.edgeTts,
+            ['workerUrl', 'voice', 'rate', 'pitch'],
+            ['workerUrl', 'voice', 'rate', 'pitch']
+          )
+          && data.providerConfig.edgeTts.workerUrl is string
+          && data.providerConfig.edgeTts.workerUrl.size() <= 512
+          && data.providerConfig.edgeTts.voice in [
+            'id-ID-ArdiNeural', 'id-ID-GadisNeural',
+            'en-US-AndrewNeural', 'en-US-AriaNeural'
+          ]
+          && data.providerConfig.edgeTts.rate is string
+          && data.providerConfig.edgeTts.rate.size() <= 8
+          && data.providerConfig.edgeTts.pitch is string
+          && data.providerConfig.edgeTts.pitch.size() <= 8
+        ))
         && data.providerConfig.ollama is map
         && hasKeys(
           data.providerConfig.ollama,
