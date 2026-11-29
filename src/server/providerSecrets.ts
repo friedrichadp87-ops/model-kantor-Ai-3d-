@@ -117,6 +117,11 @@ async function readStoredSecrets(uid: string, token: string): Promise<ProviderSe
   const response = await firestoreRequest(uid, token, { method: 'GET' });
   if (response.status === 404) return {};
   if (!response.ok) {
+    if (response.status === 403) {
+      throw new Error(
+        'Firestore menolak akses API Key. Pastikan Anda masuk memakai akun Google yang sama dengan akun Kantor AI 3D.'
+      );
+    }
     const detail = await response.text();
     throw new Error(
       'Firestore tidak dapat membaca API key akun ini (HTTP ' +
@@ -151,9 +156,14 @@ async function writeStoredSecrets(uid: string, token: string, secrets: ProviderS
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) {
+    if (response.status === 403) {
+      throw new Error(
+        'Firestore menolak format penyimpanan API Key yang baru. Perbarui Firestore Rules satu kali dari file firestore.rules di GitHub melalui Firebase Console → Firestore Database → Rules, lalu klik Publish.'
+      );
+    }
     const detail = await response.text();
     throw new Error(
-      'Firestore menolak penyimpanan API key (HTTP ' +
+      'Firestore gagal menyimpan API key (HTTP ' +
         response.status +
         '): ' +
         detail.slice(0, 220)
