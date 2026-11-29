@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GEMINI_SECRET_VARIABLES,
   SETUP_GUIDE_STEPS,
   computeChecklistProgress,
   shouldAutoOpenSetupGuide,
@@ -38,12 +37,12 @@ test('computeChecklistProgress tracks unique valid step IDs accurately', () => {
   );
 });
 
-test('SETUP_GUIDE_STEPS and GEMINI_SECRET_VARIABLES cover all 3 steps and global + 3 floor secret keys', () => {
+test('setup guide directs users to one in-app API Key Manager without Netlify secrets', () => {
   assert.equal(SETUP_GUIDE_STEPS.length, 3);
-  assert.equal(GEMINI_SECRET_VARIABLES.length, 4);
-  assert.equal(GEMINI_SECRET_VARIABLES[0].key, 'GEMINI_API_KEY');
-  assert.equal(GEMINI_SECRET_VARIABLES[0].required, true);
-  assert.ok(GEMINI_SECRET_VARIABLES.some((v) => v.key === 'GEMINI_API_KEY_DAILY_FAITH'));
-  assert.ok(GEMINI_SECRET_VARIABLES.some((v) => v.key === 'GEMINI_API_KEY_STORIES_3D'));
-  assert.ok(GEMINI_SECRET_VARIABLES.some((v) => v.key === 'GEMINI_API_KEY_FACTS_MYSTERIES'));
+  const apiStep = SETUP_GUIDE_STEPS.find((step) => step.id === 'set-secrets');
+  assert.ok(apiStep);
+  assert.match(apiStep.title, /Pengaturan Kantor AI 3D/);
+  assert.match(apiStep.summary, /Tidak perlu/);
+  assert.ok(apiStep.bullets.some((item) => item.includes('API Key Manager')));
+  assert.ok(apiStep.bullets.some((item) => item.includes('ElevenLabs')));
 });
