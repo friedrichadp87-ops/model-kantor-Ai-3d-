@@ -1960,6 +1960,7 @@ export default function App() {
         ref={viewportRef}
         onStateSnapshot={handleStateSnapshot}
         onAgentClicked={handleAgentClicked}
+        tasksByFloorAgent={tasksByFloorAgent}
       />
 
       <YoutubeOAuthCallback />
