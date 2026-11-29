@@ -100,7 +100,7 @@ State OAuth ditandatangani dan kunci enkripsi refresh token diturunkan dari Clie
 
 1. Pertahankan project dan OAuth Desktop Client lama.
 2. Buat OAuth Client baru bertipe Web application di project yang sama.
-3. Masukkan URL YOUTUBE_REDIRECT_URI persis sebagai Authorized redirect URI.
+3. Salin URI dari kotak **Authorized redirect URI** pada menu YouTube OAuth di Kantor AI 3D, lalu tempel persis pada bagian **Authorized redirect URIs** di Google Cloud. Tidak perlu membuat variabel Netlify untuk URI tersebut.
 4. Pastikan YouTube Data API v3 aktif.
 5. Tambahkan domain aplikasi ke Authorized domains dan atur OAuth Audience. Aplikasi yang masih Testing memiliki batas masa berlaku refresh token untuk scope YouTube; pindahkan ke In production dan selesaikan verifikasi Google yang diwajibkan sebelum operasional 24/7.
 
