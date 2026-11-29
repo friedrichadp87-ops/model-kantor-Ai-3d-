@@ -418,7 +418,7 @@ export class OfficeSceneManager {
     this.bossIsPatrolling = true;
     this.bossPatrolPauseUntil = 0;
     this.bossStatusText = "Memulai patroli: Lantai 1 → 2 → 3 → kembali ke Lantai 1.";
-    this.beginBossTravel(this.bossPatrolRoute[0]);
+    this.beginBossTravel(1);
   }
 
   public stopBossPatrol(): void {
