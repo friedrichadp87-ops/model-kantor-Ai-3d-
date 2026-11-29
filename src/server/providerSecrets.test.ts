@@ -42,16 +42,15 @@ test('provider key inputs reject unknown slots, short keys, and non-text values'
   });
 });
 
-test('new Firestore credential format does not require a Netlify encryption key', () => {
-  const original = process.env.PROVIDER_SECRETS_ENCRYPTION_KEY;
-  try {
-    delete process.env.PROVIDER_SECRETS_ENCRYPTION_KEY;
-    const payload = encodeProviderSecretMap({ GEMINI_API_KEY: 'AIza-no-env-needed' });
-    assert.deepEqual(decodeProviderSecretMap(payload), {
-      GEMINI_API_KEY: 'AIza-no-env-needed',
-    });
-  } finally {
-    if (original === undefined) delete process.env.PROVIDER_SECRETS_ENCRYPTION_KEY;
-    else process.env.PROVIDER_SECRETS_ENCRYPTION_KEY = original;
-  }
+test('account key map is a plain Firestore map with only supported provider slots', () => {
+  const payload = encodeProviderSecretMap({
+    GEMINI_API_KEY: 'AIza-account-only-key',
+    ELEVENLABS_API_KEY: 'eleven-account-only-key',
+  });
+  assert.deepEqual(Object.keys(payload).sort(), ['ELEVENLABS_API_KEY', 'GEMINI_API_KEY']);
+  assert.equal(payload.GEMINI_API_KEY.stringValue, 'AIza-account-only-key');
+  assert.deepEqual(decodeProviderSecretMap(payload), {
+    GEMINI_API_KEY: 'AIza-account-only-key',
+    ELEVENLABS_API_KEY: 'eleven-account-only-key',
+  });
 });
