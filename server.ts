@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import express from 'express';
 import { execFile } from 'node:child_process';
 import fsPromises from 'node:fs/promises';
@@ -66,6 +67,14 @@ import {
 import { normalizeNetlifyApiPath } from './src/server/netlifyPath.ts';
 import { isValidEnvSecret, sanitizeEnvDefault } from './src/server/envSecrets.ts';
 import {
+  deleteProviderSecret,
+  getProviderSecretStatus,
+  hasProviderSecretsEncryptionKey,
+  loadProviderSecrets,
+  saveProviderSecrets,
+  type ProviderSecretMap,
+} from './src/server/providerSecrets.ts';
+import {
   createYoutubeOAuthState,
   decryptYoutubeRefreshToken,
   encryptYoutubeRefreshToken,
@@ -92,6 +101,11 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
+const providerSecretContext = new AsyncLocalStorage<ProviderSecretMap>();
+
+function currentProviderSecrets(): ProviderSecretMap {
+  return providerSecretContext.getStore() ?? {};
+}
 
 const FALLBACK_MASTER_BIBLE_CONTEXT = [
   'ATURAN MUTLAK SUMBER UTAMA ALKITAB (BERLAKU DI SELURUH LANTAI 1, 2 & 3 KANTOR AI 3D):',
@@ -137,14 +151,14 @@ function isMasterBibleActive(input: unknown): boolean {
 }
 
 
-function resolveGeminiKeyForChannel(channelId?: ShortsChannelId): {
+function resolveGeminiKeyForChannel(channelId?: ShortsChannelId, secrets: ProviderSecretMap = currentProviderSecrets()): {
   apiKey: string;
   keySlotUsed: string;
   source: 'dedicated' | 'fallback_global';
 } {
   if (channelId && channelId in CHANNEL_KEY_ROUTING) {
     const slot = resolveChannelKeySlot(channelId);
-    const dedicated = process.env[slot.geminiEnvVar];
+    const dedicated = secrets[slot.geminiEnvVar as keyof ProviderSecretMap] ?? process.env[slot.geminiEnvVar];
     if (isValidEnvSecret(dedicated, 'MY_GEMINI_API_KEY')) {
       return {
         apiKey: dedicated.trim(),
@@ -154,7 +168,7 @@ function resolveGeminiKeyForChannel(channelId?: ShortsChannelId): {
     }
   }
 
-  const globalKey = process.env.GEMINI_API_KEY;
+  const globalKey = secrets.GEMINI_API_KEY ?? process.env.GEMINI_API_KEY;
   if (isValidEnvSecret(globalKey, 'MY_GEMINI_API_KEY')) {
     return {
       apiKey: globalKey.trim(),
@@ -167,7 +181,7 @@ function resolveGeminiKeyForChannel(channelId?: ShortsChannelId): {
   if (!channelId) {
     for (const floorId of FLOOR_ORDER) {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
-      const dedicated = process.env[slot.geminiEnvVar];
+      const dedicated = secrets[slot.geminiEnvVar as keyof ProviderSecretMap] ?? process.env[slot.geminiEnvVar];
       if (isValidEnvSecret(dedicated, 'MY_GEMINI_API_KEY')) {
         return {
           apiKey: dedicated.trim(),
@@ -181,14 +195,14 @@ function resolveGeminiKeyForChannel(channelId?: ShortsChannelId): {
   throw new Error('GEMINI_API_KEY belum dikonfigurasi pada server.');
 }
 
-function resolveElevenLabsKeyForChannel(channelId?: ShortsChannelId): {
+function resolveElevenLabsKeyForChannel(channelId?: ShortsChannelId, secrets: ProviderSecretMap = currentProviderSecrets()): {
   apiKey: string;
   keySlotUsed: string;
   source: 'dedicated' | 'fallback_global';
 } | null {
   if (channelId && channelId in CHANNEL_KEY_ROUTING) {
     const slot = resolveChannelKeySlot(channelId);
-    const dedicated = process.env[slot.elevenLabsEnvVar];
+    const dedicated = secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] ?? process.env[slot.elevenLabsEnvVar];
     if (isValidEnvSecret(dedicated, 'MY_ELEVENLABS_API_KEY')) {
       return {
         apiKey: dedicated.trim(),
@@ -198,13 +212,27 @@ function resolveElevenLabsKeyForChannel(channelId?: ShortsChannelId): {
     }
   }
 
-  const globalKey = process.env.ELEVENLABS_API_KEY;
+  const globalKey = secrets.ELEVENLABS_API_KEY ?? process.env.ELEVENLABS_API_KEY;
   if (isValidEnvSecret(globalKey, 'MY_ELEVENLABS_API_KEY')) {
     return {
       apiKey: globalKey.trim(),
       keySlotUsed: 'ELEVENLABS_API_KEY',
       source: 'fallback_global',
     };
+  }
+  if (!channelId) {
+    for (const floorId of FLOOR_ORDER) {
+      const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
+      const dedicated =
+        secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] ?? process.env[slot.elevenLabsEnvVar];
+      if (isValidEnvSecret(dedicated, 'MY_ELEVENLABS_API_KEY')) {
+        return {
+          apiKey: dedicated.trim(),
+          keySlotUsed: slot.elevenLabsEnvVar,
+          source: 'dedicated',
+        };
+      }
+    }
   }
   return null;
 }
@@ -234,20 +262,20 @@ function resolveFloorAndChannel(input?: {
   return null;
 }
 
-function getChannelKeyRoutingStatus(): ChannelKeySlotStatus[] {
-  const globalGeminiOk = isValidEnvSecret(process.env.GEMINI_API_KEY, 'MY_GEMINI_API_KEY');
-  const globalElevenOk = isValidEnvSecret(process.env.ELEVENLABS_API_KEY, 'MY_ELEVENLABS_API_KEY');
+function getChannelKeyRoutingStatus(secrets: ProviderSecretMap = currentProviderSecrets()): ChannelKeySlotStatus[] {
+  const globalGeminiOk = isValidEnvSecret(secrets.GEMINI_API_KEY ?? process.env.GEMINI_API_KEY, 'MY_GEMINI_API_KEY');
+  const globalElevenOk = isValidEnvSecret(secrets.ELEVENLABS_API_KEY ?? process.env.ELEVENLABS_API_KEY, 'MY_ELEVENLABS_API_KEY');
 
   return FLOOR_ORDER.map((floorId) => {
     const floorCfg = BUILDING_FLOORS[floorId];
     const channelId = floorCfg.channelId;
     const slot = CHANNEL_KEY_ROUTING[channelId];
     const hasDedicatedGemini = isValidEnvSecret(
-      process.env[slot.geminiEnvVar],
+      secrets[slot.geminiEnvVar as keyof ProviderSecretMap] ?? process.env[slot.geminiEnvVar],
       'MY_GEMINI_API_KEY'
     );
     const hasDedicatedEleven = isValidEnvSecret(
-      process.env[slot.elevenLabsEnvVar],
+      secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] ?? process.env[slot.elevenLabsEnvVar],
       'MY_ELEVENLABS_API_KEY'
     );
 
@@ -401,7 +429,18 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
 
       res.locals.firebaseUid = claims.sub;
       res.locals.firebaseEmail = typeof claims.email === 'string' ? claims.email : null;
-      next();
+      res.locals.firebaseIdToken = match[1].trim();
+      let providerSecrets: ProviderSecretMap = {};
+      try {
+        providerSecrets = await loadProviderSecrets(claims.sub, match[1].trim());
+      } catch (secretError) {
+        // A secret-store outage must not block non-provider tasks; environment secrets remain available.
+        console.warn(
+          'Provider secret store could not be loaded:',
+          secretError instanceof Error ? secretError.message : 'unknown error'
+        );
+      }
+      providerSecretContext.run(providerSecrets, () => next());
     } catch {
       res.status(401).json({ error: 'Token Firebase tidak valid atau kedaluwarsa. Silakan masuk kembali.' });
     }
@@ -822,38 +861,57 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
   });
 
   function isGeminiKeyConfigured(): boolean {
-    if (isValidEnvSecret(process.env.GEMINI_API_KEY, 'MY_GEMINI_API_KEY')) {
+    const secrets = currentProviderSecrets();
+    if (isValidEnvSecret(secrets.GEMINI_API_KEY ?? process.env.GEMINI_API_KEY, 'MY_GEMINI_API_KEY')) {
       return true;
     }
     return FLOOR_ORDER.some((floorId) => {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
-      return isValidEnvSecret(process.env[slot.geminiEnvVar], 'MY_GEMINI_API_KEY');
+      return isValidEnvSecret(
+        secrets[slot.geminiEnvVar as keyof ProviderSecretMap] ?? process.env[slot.geminiEnvVar],
+        'MY_GEMINI_API_KEY'
+      );
     });
   }
 
   function isElevenLabsKeyConfigured(): boolean {
-    if (isValidEnvSecret(process.env.ELEVENLABS_API_KEY, 'MY_ELEVENLABS_API_KEY')) {
+    const secrets = currentProviderSecrets();
+    if (isValidEnvSecret(secrets.ELEVENLABS_API_KEY ?? process.env.ELEVENLABS_API_KEY, 'MY_ELEVENLABS_API_KEY')) {
       return true;
     }
     return FLOOR_ORDER.some((floorId) => {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
-      return isValidEnvSecret(process.env[slot.elevenLabsEnvVar], 'MY_ELEVENLABS_API_KEY');
+      return isValidEnvSecret(
+        secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] ?? process.env[slot.elevenLabsEnvVar],
+        'MY_ELEVENLABS_API_KEY'
+      );
     });
   }
 
   async function callOllamaChat(params: {
     baseUrl: string;
+    workerUrl?: string;
+    firebaseToken?: string;
     model: string;
     systemInstruction: string;
     userPrompt: string;
     timeoutMs?: number;
   }): Promise<string> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 25000);
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 90000);
+    const workerBase = params.workerUrl?.replace(/\/+$/, '');
+    const endpoint = workerBase
+      ? workerBase + '/api/device/ollama/chat'
+      : params.baseUrl.replace(/\/+$/, '') + '/api/chat';
     try {
-      const response = await fetch(`${params.baseUrl}/api/chat`, {
+      const response = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(workerBase && params.firebaseToken
+            ? { Authorization: 'Bearer ' + params.firebaseToken }
+            : {}),
+        },
         body: JSON.stringify({
           model: params.model,
           stream: false,
@@ -897,6 +955,59 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     }
     return ffmpegAvailableCache;
   }
+
+  app.get('/api/providers/secrets/status', async (_req, res) => {
+    res.json({
+      encryptionConfigured: hasProviderSecretsEncryptionKey(),
+      secrets: getProviderSecretStatus(currentProviderSecrets()),
+    });
+  });
+
+  app.post('/api/providers/secrets', async (req, res) => {
+    try {
+      const uid = String(res.locals.firebaseUid ?? '');
+      const token = String(res.locals.firebaseIdToken ?? '');
+      const updated = await saveProviderSecrets(uid, token, req.body?.secrets);
+      const store = providerSecretContext.getStore();
+      if (store) {
+        for (const key of Object.keys(store)) delete store[key as keyof ProviderSecretMap];
+        Object.assign(store, updated);
+      }
+      res.json({
+        ok: true,
+        encryptionConfigured: hasProviderSecretsEncryptionKey(),
+        secrets: getProviderSecretStatus(updated),
+      });
+    } catch (error) {
+      res.status(400).json({
+        ok: false,
+        error: error instanceof Error ? error.message : 'Gagal menyimpan API key.',
+      });
+    }
+  });
+
+  app.post('/api/providers/secrets/delete', async (req, res) => {
+    try {
+      const uid = String(res.locals.firebaseUid ?? '');
+      const token = String(res.locals.firebaseIdToken ?? '');
+      const updated = await deleteProviderSecret(uid, token, req.body?.key);
+      const store = providerSecretContext.getStore();
+      if (store) {
+        for (const key of Object.keys(store)) delete store[key as keyof ProviderSecretMap];
+        Object.assign(store, updated);
+      }
+      res.json({
+        ok: true,
+        encryptionConfigured: hasProviderSecretsEncryptionKey(),
+        secrets: getProviderSecretStatus(updated),
+      });
+    } catch (error) {
+      res.status(400).json({
+        ok: false,
+        error: error instanceof Error ? error.message : 'Gagal menghapus API key.',
+      });
+    }
+  });
 
   app.get('/api/providers/status', async (_req, res) => {
     const defaultGeminiModel: GeminiTextModelId = 'gemini-4-hydrogen';
@@ -1016,7 +1127,8 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
   });
 
   app.get('/api/providers/elevenlabs/voices', async (_req, res) => {
-    if (!isElevenLabsKeyConfigured()) {
+    const voiceKey = resolveElevenLabsKeyForChannel();
+    if (!voiceKey) {
       res.status(503).json({
         error:
           'ELEVENLABS_API_KEY belum terpasang di server. Tambahkan kunci ElevenLabs pada panel Settings > Secrets lalu mulai ulang server.',
@@ -1030,7 +1142,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
       const response = await fetch('https://api.elevenlabs.io/v1/voices', {
         method: 'GET',
         headers: {
-          'xi-api-key': process.env.ELEVENLABS_API_KEY!,
+          'xi-api-key': voiceKey.apiKey,
           Accept: 'application/json',
         },
         signal: controller.signal,
@@ -1215,11 +1327,17 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     for (const step of executionOrder) {
       if (step === 'ollama') {
         try {
+          const selectedOllamaDevice = providerCfg.activeOllamaDeviceId
+            ? providerCfg.ollamaDevices.find((device) => device.id === providerCfg.activeOllamaDeviceId)
+            : undefined;
           const ollamaOutput = await callOllamaChat({
             baseUrl: providerCfg.ollama.baseUrl,
+            workerUrl: selectedOllamaDevice?.workerUrl,
+            firebaseToken: String(res.locals.firebaseIdToken ?? ''),
             model: providerCfg.ollama.model,
             systemInstruction,
             userPrompt,
+            timeoutMs: selectedOllamaDevice ? 170000 : 90000,
           });
           res.json({
             floorId: resolvedFloor.floorId,
@@ -1238,7 +1356,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
           // Continue to Gemini fallback when llmRouting === 'auto'
           if (providerCfg.llmRouting === 'ollama') {
             res.status(503).json({
-              error: `Ollama lokal (${providerCfg.ollama.baseUrl}) tidak dapat dijangkau: ${
+              error: `Ollama ${providerCfg.activeOllamaDeviceId ? 'pada perangkat terpilih' : 'lokal (' + providerCfg.ollama.baseUrl + ')'} tidak dapat dijangkau: ${
                 ollamaErr instanceof Error ? ollamaErr.message : 'Koneksi gagal'
               }. Jalankan "ollama serve" atau ubah routing ke Otomatis / Gemini.`,
             });
