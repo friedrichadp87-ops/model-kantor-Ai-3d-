@@ -77,7 +77,7 @@ export function validateYoutubeOAuthClientCredentials(input: unknown): YoutubeOA
   const raw = input as Record<string, unknown>;
   const clientId = typeof raw.clientId === 'string' ? raw.clientId.trim() : '';
   const clientSecret = typeof raw.clientSecret === 'string' ? raw.clientSecret.trim() : '';
-  if (!/^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$/.test(clientId)) {
+  if (!/^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
     throw new YoutubeOAuthError('Google OAuth Client ID tidak valid. Gunakan Web application Client ID.', 400);
   }
   if (clientSecret.length < 16 || clientSecret.length > 512) {
