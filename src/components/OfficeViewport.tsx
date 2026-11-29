@@ -1,5 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { OfficeSceneManager } from '../office/OfficeSceneManager';
+import type { BossFriedrichSnapshot } from '../office/OfficeSceneManager';
+import { BossFriedrichPanel } from './BossFriedrichPanel';
 import type {
   BuildingSimulationState,
   FloorId,
@@ -13,6 +15,9 @@ export interface OfficeViewportHandle {
   setCameraPreset: (zone: OfficeZoneId, overrideFloor?: FloorViewMode) => void;
   setLightingPreset: (preset: LightingPreset) => void;
   setSimulationSpeed: (speed: number) => void;
+  visitBossFloor: (floorId: FloorId) => void;
+  startBossPatrol: () => void;
+  stopBossPatrol: () => void;
   selectAgent: (floorId: FloorId | null, agentId: AgentId | null, focusCamera?: boolean) => void;
   runOfficeCommand: (command: OfficeCommand, scope?: FloorViewMode) => void;
   startAgentTask: (floorId: FloorId, agentId: AgentId, taskId: string, prompt: string) => void;
@@ -41,6 +46,15 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
     const managerRef = useRef<OfficeSceneManager | null>(null);
     const callbacksRef = useRef({ onStateSnapshot, onAgentClicked });
     const [webglUnavailable, setWebglUnavailable] = useState(false);
+    const [buildingState, setBuildingState] = useState<BuildingSimulationState | null>(null);
+    const [bossState, setBossState] = useState<BossFriedrichSnapshot>({
+      currentFloor: 1,
+      targetFloor: null,
+      isMoving: false,
+      isPatrolling: false,
+      status: "Siaga di Lantai 1.",
+      lastVisitedFloor: null,
+    });
 
     callbacksRef.current = { onStateSnapshot, onAgentClicked };
 
@@ -50,6 +64,9 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
         managerRef.current?.setCameraPreset(zone, overrideFloor),
       setLightingPreset: (preset) => managerRef.current?.setLightingPreset(preset),
       setSimulationSpeed: (speed) => managerRef.current?.setSimulationSpeed(speed),
+      visitBossFloor: (floorId) => managerRef.current?.visitBossFloor(floorId),
+      startBossPatrol: () => managerRef.current?.startBossPatrol(),
+      stopBossPatrol: () => managerRef.current?.stopBossPatrol(),
       selectAgent: (floorId, agentId, focusCamera = true) =>
         managerRef.current?.selectAgent(floorId, agentId, focusCamera),
       runOfficeCommand: (command, scope = 'all') =>
@@ -70,7 +87,11 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
 
       try {
         const manager = new OfficeSceneManager(el, {
-          onStateSnapshot: (s) => callbacksRef.current.onStateSnapshot(s),
+          onStateSnapshot: (s) => {
+            setBuildingState(s);
+            callbacksRef.current.onStateSnapshot(s);
+          },
+          onBossStateSnapshot: setBossState,
           onAgentClicked: (floorId, agentId) => callbacksRef.current.onAgentClicked(floorId, agentId),
           onWebGLContextLost: () => setWebglUnavailable(true),
         });
@@ -105,12 +126,21 @@ export const OfficeViewport = forwardRef<OfficeViewportHandle, OfficeViewportPro
     }
 
     return (
-      <div
-        ref={mountRef}
-        data-testid="office-3d-viewport"
-        className="fixed inset-0 h-full w-full overflow-hidden select-none"
-        aria-label="Kanvas 3D Kantor AI 3 lantai interaktif dengan 39 karyawan AI. Seret untuk memutar kamera, gulir untuk memperbesar, atau klik agen AI."
-      />
+      <>
+        <div
+          ref={mountRef}
+          data-testid="office-3d-viewport"
+          className="fixed inset-0 h-full w-full overflow-hidden select-none"
+          aria-label="Kanvas 3D Kantor AI 3 lantai interaktif dengan 39 karyawan AI dan supervisor Boss Friedrich. Seret untuk memutar kamera, gulir untuk memperbesar, atau klik agen AI."
+        />
+        <BossFriedrichPanel
+          buildingState={buildingState}
+          boss={bossState}
+          onVisitFloor={(floorId) => managerRef.current?.visitBossFloor(floorId)}
+          onStartPatrol={() => managerRef.current?.startBossPatrol()}
+          onStopPatrol={() => managerRef.current?.stopBossPatrol()}
+        />
+      </>
     );
   }
 );
