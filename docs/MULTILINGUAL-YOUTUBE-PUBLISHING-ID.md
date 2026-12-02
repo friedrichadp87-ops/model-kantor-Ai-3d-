@@ -13,7 +13,7 @@ Pengaturan disimpan bersama template channel melalui sinkronisasi workspace Fire
 
 1. Pipeline menghasilkan naskah dan audio sebagaimana biasa.
 2. SEO Publisher mengeluarkan title, description, tags, serta segmen subtitle untuk setiap bahasa yang aktif. Judul ditranscreate (bukan terjemahan kata per kata), sedangkan deskripsi berisi hook, ringkasan, CTA, dan 3–5 hashtag bahasa lokal.
-3. Generator membuat tiga file SRT dengan timestamp berdasarkan timeline adegan/audio yang sama. Setiap cue dibatasi paling banyak dua baris, sekitar 42 karakter per baris.
+3. Generator membuat tiga file SRT dengan timestamp identik di ketiga bahasa berdasarkan timeline adegan/audio yang sama. Satu adegan menjadi satu cue sinkron; segmen subtitle maksimal 84 karakter, dibatasi paling banyak dua baris sekitar 42 karakter per baris.
 4. Di **Final QC**, pilih Indonesia, English, atau Español. Judul, deskripsi, dan isi SRT dapat diedit sebelum upload. Tombol Unduh tersedia untuk setiap trek.
 5. Upload default menggunakan visibilitas **Unlisted** dan dikirim melalui Windows Production Worker.
 
