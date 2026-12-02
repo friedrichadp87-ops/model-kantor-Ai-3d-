@@ -58,7 +58,7 @@ test('getDefaultLocalization validates the chosen primary locale and caps YouTub
     title: 'Judul Indonesia',
     description: 'Deskripsi Indonesia',
   });
-  assert.equal(getDefaultLocalization(localizations, 'es'), null);
+  assert.equal(getDefaultLocalization({ id: localizations.id }, 'en'), null);
   const capped = getDefaultLocalization({
     en: { title: 'x'.repeat(140), description: 'd'.repeat(6000) },
   }, 'en');
