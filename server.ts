@@ -716,12 +716,37 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
       const body = req.body as {
         channelId?: unknown; videoId?: unknown; title?: unknown; description?: unknown;
         privacyStatus?: unknown; status?: unknown; error?: unknown; runId?: unknown;
+        localizations?: unknown; defaultLanguage?: unknown; defaultAudioLanguage?: unknown;
+        subtitleStatuses?: unknown; warnings?: unknown;
       } | undefined;
       if (!isYoutubeChannelId(body?.channelId) || typeof body?.videoId !== 'string' || !/^[\w-]{6,32}$/.test(body.videoId)) {
         res.status(400).json({ error: 'Data riwayat upload YouTube tidak valid.' });
         return;
       }
       const recordId = body.videoId;
+      const allowedLanguages = ['id', 'en', 'es'] as const;
+      const rawLocalizations = body.localizations && typeof body.localizations === 'object' && !Array.isArray(body.localizations)
+        ? body.localizations as Record<string, unknown>
+        : {};
+      const localizations = Object.fromEntries(allowedLanguages.flatMap((language) => {
+        const locale = rawLocalizations[language];
+        if (!locale || typeof locale !== 'object' || Array.isArray(locale)) return [];
+        const item = locale as Record<string, unknown>;
+        return [[language, { title: String(item.title ?? '').slice(0, 100), description: String(item.description ?? '').slice(0, 5000) }]];
+      }));
+      const rawSubtitleStatuses = body.subtitleStatuses && typeof body.subtitleStatuses === 'object' && !Array.isArray(body.subtitleStatuses)
+        ? body.subtitleStatuses as Record<string, unknown>
+        : {};
+      const subtitleStatuses = Object.fromEntries(allowedLanguages.flatMap((language) => {
+        const status = rawSubtitleStatuses[language];
+        if (!status || typeof status !== 'object' || Array.isArray(status)) return [];
+        const item = status as Record<string, unknown>;
+        return [[language, {
+          status: String(item.status ?? 'warning').slice(0, 24),
+          error: String(item.error ?? '').slice(0, 600),
+        }]];
+      }));
+      const warnings = Array.isArray(body.warnings) ? body.warnings.map((item) => String(item).slice(0, 700)).slice(0, 6) : [];
       const record = {
         ownerUid: uid,
         channelId: body.channelId,
@@ -732,6 +757,11 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
         status: String(body.status ?? 'uploaded').slice(0, 40),
         error: String(body.error ?? '').slice(0, 1000),
         runId: String(body.runId ?? '').slice(0, 140),
+        defaultLanguage: body.defaultLanguage === 'en' ? 'en' : 'id',
+        defaultAudioLanguage: body.defaultAudioLanguage === 'en' ? 'en' : 'id',
+        localizations,
+        subtitleStatuses,
+        warnings,
         createdAt: new Date().toISOString(),
         videoUrl: `https://www.youtube.com/watch?v=${recordId}`,
       };
