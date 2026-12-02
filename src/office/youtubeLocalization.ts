@@ -105,13 +105,13 @@ export function buildLocalizedSrt(
         const start = sceneStart + interval * chunkIndex;
         const end = chunkIndex === chunks.length - 1 ? sceneEnd : sceneStart + interval * (chunkIndex + 1);
         cues.push(
-          String(cueNumber++) + '\\n' +
-          formatSrtTimestamp(start) + ' --> ' + formatSrtTimestamp(end) + '\\n' +
-          wrapCue(chunk).join('\\n')
+          String(cueNumber++) + '\n' +
+          formatSrtTimestamp(start) + ' --> ' + formatSrtTimestamp(end) + '\n' +
+          wrapCue(chunk).join('\n')
         );
       });
     });
-    if (cues.length > 0) result[language] = cues.join('\\n\\n') + '\\n';
+    if (cues.length > 0) result[language] = cues.join('\n\n') + '\n';
   }
   return result;
 }
