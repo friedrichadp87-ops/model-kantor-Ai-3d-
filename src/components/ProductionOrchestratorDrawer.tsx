@@ -1099,7 +1099,7 @@ export function ProductionOrchestratorDrawer({
       const firebaseUser = auth.currentUser;
       if (!firebaseUser) throw new Error('Sesi Kantor AI berakhir. Masuk kembali sebelum upload YouTube.');
       const firebaseToken = await firebaseUser.getIdToken();
-      const workerBase = providerConfig.edgeTts.workerUrl.trim().replace(/\\/+$/, '');
+      const workerBase = providerConfig.edgeTts.workerUrl.trim().replace(/\/+$/, '');
       if (!workerBase) throw new Error('Windows Production Worker belum diatur. Isi URL Worker pada Pengaturan Provider / Edge-TTS.');
       const workerHeaders = { Authorization: 'Bearer ' + firebaseToken };
       const statusResponse = await fetch(workerBase + '/api/youtube/status?channelId=' + encodeURIComponent(source.channelId), {
