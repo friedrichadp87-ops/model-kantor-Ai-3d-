@@ -65,7 +65,7 @@ export interface OrchestratorStageEvent {
   agentId: AgentId;
   stageId: PipelineStageId;
   stageTitle: string;
-  phase: 'start' | 'done' | 'error';
+  phase: 'start' | 'done' | 'warning' | 'error';
   detail?: string;
 }
 
@@ -192,12 +192,18 @@ export function ProductionOrchestratorDrawer({
   const [youtubeUploadResult, setYoutubeUploadResult] = useState<YoutubeUploadResult | null>(null);
   const [uploadedRunId, setUploadedRunId] = useState<string | null>(null);
   const [youtubeUploadError, setYoutubeUploadError] = useState<string | null>(null);
+  const [activeSeoLanguage, setActiveSeoLanguage] = useState<'id' | 'en' | 'es'>('id');
 
   const abortRef = useRef<AbortController | null>(null);
   const activeRunIdRef = useRef<string | null>(null);
 
   const commandInputId = useId();
   const scopeInputId = useId();
+
+  useEffect(() => {
+    const preferred = runState?.youtubeMetadata?.defaultLanguage;
+    if (preferred) setActiveSeoLanguage(preferred);
+  }, [runState?.id, runState?.youtubeMetadata?.defaultLanguage]);
 
   useEffect(() => {
     let active = true;
@@ -1081,18 +1087,43 @@ export function ProductionOrchestratorDrawer({
       const firebaseUser = auth.currentUser;
       if (!firebaseUser) throw new Error('Sesi Kantor AI berakhir. Masuk kembali sebelum upload YouTube.');
       const firebaseToken = await firebaseUser.getIdToken();
-      const statusResponse = await fetch('/api/youtube/status', {
+      const workerBase = providerConfig.edgeTts.workerUrl.trim().replace(/\\/+$/, '');
+      if (!workerBase) throw new Error('Windows Production Worker belum diatur. Isi URL Worker pada Pengaturan Provider / Edge-TTS.');
+      const workerHeaders = { Authorization: 'Bearer ' + firebaseToken };
+      const statusResponse = await fetch(workerBase + '/api/youtube/status?channelId=' + encodeURIComponent(source.channelId), {
         cache: 'no-store',
-        headers: { Authorization: 'Bearer ' + firebaseToken },
+        headers: workerHeaders,
       });
-      const statusData = await statusResponse.json() as { channels?: Array<{ channelId: string; connected: boolean; autoUploadEnabled: boolean; privacyStatus: 'private' | 'unlisted' | 'public' }>; error?: string };
-      if (!statusResponse.ok) throw new Error(statusData.error || 'Tidak dapat membaca status akun YouTube.');
-      const channel = statusData.channels?.find((item) => item.channelId === source.channelId);
-      if (!channel?.connected) { if (automatic) return; throw new Error('Hubungkan akun YouTube untuk channel ini melalui Pengaturan → YouTube terlebih dahulu.'); }
-      if (automatic && !channel.autoUploadEnabled) return;
-      const result = await uploadVideoToYoutube({ channelId: source.channelId, videoDataUrl: source.assembledVideo.dataUrl, metadata: source.youtubeMetadata, privacyStatus: channel.privacyStatus || 'private', runId: source.id });
-      setYoutubeUploadResult(result); setUploadedRunId(source.id);
-      setSavedNotice(result.historyWarning || ('Video berhasil diunggah ke YouTube: ' + result.title));
+      const statusData = await statusResponse.json() as { connection?: { status?: string; message?: string }; message?: string };
+      if (!statusResponse.ok) throw new Error(statusData.message || 'Tidak dapat membaca koneksi Desktop OAuth pada Windows Worker.');
+      if (statusData.connection?.status !== 'connected') {
+        if (automatic) { setSavedNotice('QC lulus; upload otomatis menunggu channel dihubungkan melalui Desktop OAuth Windows Worker.'); return; }
+        throw new Error(statusData.connection?.message || 'Hubungkan channel YouTube melalui Desktop OAuth di Windows Production Worker terlebih dahulu.');
+      }
+      const settingsResponse = await fetch(workerBase + '/api/workforce/settings', { cache: 'no-store', headers: workerHeaders });
+      const settingsData = await settingsResponse.json() as { autoUploadAfterQC?: boolean; privacyStatus?: 'private' | 'unlisted' | 'public'; message?: string };
+      if (!settingsResponse.ok) throw new Error(settingsData.message || 'Tidak dapat membaca pengaturan upload pada Windows Worker.');
+      if (automatic && !settingsData.autoUploadAfterQC) return;
+      const result = await uploadVideoToYoutube({
+        channelId: source.channelId,
+        videoDataUrl: source.assembledVideo.dataUrl,
+        metadata: source.youtubeMetadata,
+        privacyStatus: settingsData.privacyStatus || 'unlisted',
+        runId: source.id,
+        workerBaseUrl: workerBase,
+      });
+      setYoutubeUploadResult(result);
+      if (result.warnings.length === 0) setUploadedRunId(source.id);
+      if (result.warnings.length > 0) {
+        onStageEvent({
+          runId: source.id, channelId: source.channelId, agentId: 'seo-publisher', stageId: 'final_qc',
+          stageTitle: 'Upload YouTube — Peringatan Subtitle Multibahasa', phase: 'warning',
+          detail: result.warnings.join(' | '),
+        });
+      }
+      const successText = 'Video berhasil diunggah melalui Windows Worker: ' + result.title;
+      const warningText = result.warnings.length ? ' Peringatan: ' + result.warnings.join(' | ') : '';
+      setSavedNotice([result.historyWarning, successText + warningText].filter(Boolean).join(' '));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Upload YouTube gagal.';
       setYoutubeUploadError(message);
