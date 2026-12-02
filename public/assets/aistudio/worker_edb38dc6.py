@@ -4702,7 +4702,7 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
             raise ValueError("Kode bahasa localization tidak valid.")
         title = str(value.get("title", "")).strip()
         description = str(value.get("description", "")).strip()
-        if not title or len(title) > 100 or len(description) > 5000:
+        if not title or len(title) > 85 or len(description) > 5000:
             raise ValueError("Judul/deskripsi localization kosong atau melewati batas YouTube.")
         localizations[language] = {"title": title, "description": description}
     if default_language not in localizations:
