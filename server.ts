@@ -2657,6 +2657,7 @@ ATURAN PENTING:
 5. SEO PUBLISHER MULTIBAHASA: bahasa utama metadata video adalah ${defaultLanguage.toUpperCase()}; defaultAudioLanguage WAJIB "id" karena audio narasi pipeline ini masih berbahasa Indonesia. ${multilingualEnabled ? 'Buat seluruh paket id, en, es.' : `Buat hanya paket bahasa ${defaultLanguage}.`}
    - Terapkan TRANSCREATION, bukan terjemahan kata demi kata. Adaptasikan sudut pandang, rasa ingin tahu, diksi, dan hook agar alami serta berpotensi CTR tinggi untuk audiens lokal setiap bahasa.
    - Judul tiap bahasa ideal 70–85 karakter, tidak boleh lebih dari 85 karakter, spesifik pada isi video, dan tidak menyesatkan.
+   - Setiap subtitleSegments untuk satu adegan wajib ringkas, maksimal 84 karakter termasuk spasi, agar menjadi satu cue dua baris pendek dan timestamp ID/EN/ES identik.
    - Setiap deskripsi wajib memiliki hook pembuka, ringkasan singkat yang benar-benar sesuai naskah, CTA interaksi yang alami (komentar/bagikan/ikuti), lalu 3–5 hashtag relevan dalam bahasa tersebut.
    - Gunakan idiom dan kata kunci lokal yang wajar. Jangan mencampur bahasa, jangan menambahkan klaim teologis/fakta yang tidak ada dalam naskah.
    - tags berupa gabungan kata kunci SEO relevan lintas bahasa, tanpa tanda #, tidak duplikat, maksimal 30 tag.
@@ -2847,6 +2848,9 @@ Perintah Pemilik Studio: ${input.command}`;
       }
       const segments = rawSegments.map((item) => String(item ?? '').trim());
       if (segments.some((item) => !item)) throw new Error(`Ada segmen subtitle kosong pada bahasa ${language.toUpperCase()}.`);
+      if (segments.some((item) => item.length > 84)) {
+        throw new Error(`Setiap segmen subtitle ${language.toUpperCase()} maksimal 84 karakter agar timestamp setiap bahasa dapat seragam.`);
+      }
       subtitleInputs[language] = segments;
     }
     const defaultLocalization = localizations[defaultLanguage];
