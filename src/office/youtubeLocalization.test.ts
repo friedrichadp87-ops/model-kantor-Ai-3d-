@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLocalizedSrt, getDefaultLocalization } from './youtubeLocalization';
+import { buildLocalizedSrt, getDefaultLocalization, validateSrtContent } from './youtubeLocalization';
 
 test('buildLocalizedSrt creates three aligned SubRip tracks with valid timestamps and at most two short lines per cue', () => {
   const scenes = [
@@ -36,6 +36,17 @@ test('buildLocalizedSrt splits a long translation into multiple cues without dro
   ).id ?? '';
   assert.ok(srt.trim().split(/\n\s*\n/).length > 1);
   for (let index = 1; index <= 24; index++) assert.ok(srt.includes(`kata${index}`));
+});
+
+test('generated SRT uses real SubRip line breaks and passes strict manual-edit validation', () => {
+  const srt = buildLocalizedSrt(
+    [{ startSec: 0, endSec: 3, narrationText: 'Kalimat Indonesia.' }],
+    { id: ['Kalimat ini harus menjadi subtitle dengan baris yang benar.'] }
+  ).id ?? '';
+  assert.ok(srt.includes('\n'));
+  assert.ok(!srt.includes('\\n'));
+  assert.deepEqual(validateSrtContent(srt), { valid: true });
+  assert.equal(validateSrtContent('1\\n00:00:00,000 --> 00:00:01,000\\nBaris\\nlebih\\npanjang').valid, false);
 });
 
 test('getDefaultLocalization validates the chosen primary locale and caps YouTube lengths', () => {
