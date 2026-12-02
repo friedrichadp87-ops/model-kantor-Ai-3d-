@@ -1123,6 +1123,7 @@ export function ProductionOrchestratorDrawer({
         privacyStatus: settingsData.privacyStatus || 'unlisted',
         runId: source.id,
         workerBaseUrl: workerBase,
+        automatic,
       });
       setYoutubeUploadResult(result);
       if (result.warnings.length === 0) setUploadedRunId(source.id);
