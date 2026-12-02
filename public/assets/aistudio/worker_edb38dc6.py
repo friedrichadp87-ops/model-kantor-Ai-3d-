@@ -4711,6 +4711,7 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
         raise ValueError("Minimal satu localization wajib diisi.")
 
     subtitles: dict[str, str] = {}
+    subtitle_timelines: dict[str, tuple[str, ...]] = {}
     for language, value in subtitles_raw.items():
         if language not in allowed_languages:
             raise ValueError("Kode bahasa subtitle tidak dikenal.")
@@ -4719,17 +4720,23 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
         srt = str(value or "").replace("\r\n", "\n").strip()
         if not srt or len(srt.encode("utf-8")) > 5 * 1024 * 1024:
             raise ValueError(f"Isi subtitle {language.upper()} kosong atau terlalu besar.")
+        timeline: list[str] = []
         for cue_index, block in enumerate(re.split(r"\n{2,}", srt), start=1):
             lines = block.split("\n")
             if len(lines) < 3 or not re.fullmatch(r"\d+", lines[0].strip()):
                 raise ValueError(f"Format cue {cue_index} subtitle {language.upper()} tidak valid.")
-            if not re.fullmatch(r"\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}", lines[1].strip()):
+            timestamp = lines[1].strip()
+            if not re.fullmatch(r"\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}", timestamp):
                 raise ValueError(f"Timestamp cue {cue_index} subtitle {language.upper()} tidak valid.")
             if len(lines[2:]) > 2 or not lines[2:] or any(not line.strip() or len(line) > 42 for line in lines[2:]):
                 raise ValueError(f"Baris teks cue {cue_index} subtitle {language.upper()} melebihi batas dua baris/42 karakter.")
+            timeline.append(timestamp)
         subtitles[language] = srt
+        subtitle_timelines[language] = tuple(timeline)
     if set(subtitles) != set(localizations):
         raise ValueError("Setiap bahasa metadata harus memiliki trek subtitle SRT yang sesuai.")
+    if len(set(subtitle_timelines.values())) > 1:
+        raise ValueError("Timestamp subtitle ID, EN, dan ES harus sama persis agar ketiga trek tetap sinkron.")
 
     tags_raw = payload.get("tags")
     if not isinstance(tags_raw, list):
