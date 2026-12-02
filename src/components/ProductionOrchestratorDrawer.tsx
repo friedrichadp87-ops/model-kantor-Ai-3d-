@@ -249,6 +249,18 @@ export function ProductionOrchestratorDrawer({
   const inputBg = isDark
     ? 'border-slate-700 bg-[#0d192c] text-slate-100 placeholder:text-slate-500'
     : 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-400';
+  const seoLanguageOptions = [
+    { id: 'id' as const, label: 'Indonesia (ID)', short: 'ID' },
+    { id: 'en' as const, label: 'English (EN)', short: 'EN' },
+    { id: 'es' as const, label: 'Español (ES)', short: 'ES' },
+  ];
+  const previewLanguages = runState?.youtubeMetadata
+    ? (runState.youtubeMetadata.multilingualEnabled
+        ? seoLanguageOptions
+        : seoLanguageOptions.filter((item) => item.id === runState.youtubeMetadata?.defaultLanguage))
+    : [];
+  const previewLocalization = runState?.youtubeMetadata?.localizations[activeSeoLanguage];
+  const previewSubtitle = runState?.youtubeMetadata?.subtitles[activeSeoLanguage] ?? '';
 
   const handleSelectChannel = (nextChannelId: ShortsChannelId) => {
     setChannelId(nextChannelId);
