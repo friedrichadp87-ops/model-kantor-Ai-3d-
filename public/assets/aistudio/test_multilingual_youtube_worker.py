@@ -29,6 +29,8 @@ class MultilingualYoutubeWorkerTests(unittest.TestCase):
     def test_subtitles_are_inserted_separately_and_errors_are_nonfatal(self):
         self.assertIn('youtube.captions().insert(', WORKER_SOURCE)
         self.assertIn('subtitle_statuses[language] = {"status": "warning"', WORKER_SOURCE)
+        self.assertIn('subtitle_timelines: dict[str, tuple[str, ...]]', WORKER_SOURCE)
+        self.assertIn('len(set(subtitle_timelines.values())) > 1', WORKER_SOURCE)
         self.assertIn('warnings.append(f"Subtitle {language.upper()} gagal:', WORKER_SOURCE)
         self.assertIn('"subtitleStatuses": subtitle_statuses', WORKER_SOURCE)
 
