@@ -5974,7 +5974,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/church-shorts/transcribe", "/api/bible/series/plan",
             "/api/bible/series/resume", "/api/bible/series/queue", "/api/bible/local-source/import",
             "/api/guardians/theological", "/api/guardians/sensitivity", "/api/community/reply",
-            "/api/video-editor/upload", "/api/video-editor/render", "/api/workforce/flow-import"
+            "/api/video-editor/upload", "/api/video-editor/render", "/api/workforce/flow-import",
+            "/api/youtube/upload/file", "/api/youtube/upload"
         )
         if path not in allowed_paths:
             self._send_json(404, {"message": "Endpoint tidak ditemukan."})
@@ -5985,9 +5986,10 @@ class Handler(BaseHTTPRequestHandler):
             payload = {}
             # Parse small JSON bodies before provider/transcription handlers. Binary uploads
             # and the Bible JSON importer keep their dedicated streaming paths below.
-            early_json_paths = {"/api/providers/settings", "/api/providers/test-elevenlabs-tts", "/api/church-shorts/transcribe", "/api/guardians/theological", "/api/guardians/sensitivity", "/api/community/reply", "/api/video-editor/render"}
+            early_json_paths = {"/api/providers/settings", "/api/providers/test-elevenlabs-tts", "/api/church-shorts/transcribe", "/api/guardians/theological", "/api/guardians/sensitivity", "/api/community/reply", "/api/video-editor/render", "/api/youtube/upload"}
             if path in early_json_paths:
-                if length <= 0 or length > 100000:
+                max_json_length = 2 * 1024 * 1024 if path == "/api/youtube/upload" else 100000
+                if length <= 0 or length > max_json_length:
                     self._send_json(400, {"message": "Isi permintaan kosong atau terlalu besar."})
                     return
                 try:
@@ -6032,6 +6034,45 @@ class Handler(BaseHTTPRequestHandler):
                     temp.unlink(missing_ok=True); self._send_json(400,{"message":"Klip Flow gagal divalidasi: "+str(exc)[:260]}); return
                 os.replace(temp,target)
                 self._send_json(201,{"status":"imported","taskId":task_id,"sceneNo":scene_no,"durationSeconds":round(duration,2),"sizeBytes":target.stat().st_size,"message":f"Klip adegan {scene_no} berhasil diimpor. Worker akan melanjutkan setelah semua adegan tersedia."})
+                return
+
+            if path == "/api/youtube/upload/file":
+                if length <= 0 or length > 2 * 1024 * 1024 * 1024:
+                    self._send_json(400, {"message": "File video kosong atau melebihi batas 2 GB."}); return
+                content_type = str(self.headers.get("Content-Type", "")).lower()
+                if "video/mp4" not in content_type and "application/octet-stream" not in content_type:
+                    self._send_json(415, {"message": "Kirim video final sebagai MP4."}); return
+                owner_dir = (YOUTUBE_UPLOAD_STAGING_DIR / _youtube_upload_owner_key(user["uid"])).resolve()
+                owner_dir.mkdir(parents=True, exist_ok=True)
+                target = owner_dir / (uuid.uuid4().hex + ".mp4")
+                temporary = target.with_suffix(".uploading")
+                remaining = length
+                try:
+                    with temporary.open("wb") as handle:
+                        while remaining > 0:
+                            chunk = self.rfile.read(min(1024 * 1024, remaining))
+                            if not chunk:
+                                raise ConnectionError("Upload video terputus sebelum file selesai diterima.")
+                            handle.write(chunk)
+                            remaining -= len(chunk)
+                    with temporary.open("rb") as handle:
+                        header = handle.read(16)
+                    if len(header) < 12 or header[4:8] != b"ftyp" or temporary.stat().st_size < 20_000:
+                        raise ValueError("File bukan MP4 yang valid atau ukurannya terlalu kecil.")
+                    os.replace(temporary, target)
+                    self._send_json(201, {
+                        "status": "staged",
+                        "videoPath": str(target),
+                        "sizeBytes": target.stat().st_size,
+                        "message": "Video MP4 berhasil diterima di Windows Worker.",
+                    })
+                except ValueError as exc:
+                    temporary.unlink(missing_ok=True)
+                    self._send_json(400, {"message": str(exc)})
+                except Exception as exc:
+                    temporary.unlink(missing_ok=True)
+                    target.unlink(missing_ok=True)
+                    self._send_json(500, {"message": "Gagal menyimpan MP4 pada Worker: " + str(exc)[:350]})
                 return
 
             if path in ("/api/guardians/theological", "/api/guardians/sensitivity", "/api/community/reply"):
@@ -6498,6 +6539,31 @@ class Handler(BaseHTTPRequestHandler):
                 uploaded = upload_video_for_task(task_id, user["uid"], privacy, manual_override=manual_override)
                 message = "Video berhasil diunggah setelah persetujuan manual pemilik." if manual_override else "Video berhasil dikirim ke YouTube."
                 self._send_json(200, {"status":"uploaded", "upload":uploaded, "message":message})
+                return
+
+            if path == "/api/youtube/upload":
+                try:
+                    uploaded = upload_multilingual_youtube_video(user["uid"], payload)
+                    subtitle_statuses = uploaded.get("subtitleStatuses") or {}
+                    warnings = uploaded.get("warnings") or []
+                    if warnings:
+                        log.warning("Upload YouTube %s selesai dengan peringatan subtitle: %s", uploaded.get("videoId", ""), " | ".join(warnings)[:1500])
+                    else:
+                        log.info("Upload YouTube multibahasa selesai: %s (%s)", uploaded.get("videoId", ""), payload.get("channelId", ""))
+                    self._send_json(200, {
+                        "status": "uploaded",
+                        "upload": uploaded,
+                        "subtitleStatuses": subtitle_statuses,
+                        "warnings": warnings,
+                        "message": "Video utama berhasil diunggah. Periksa status ketiga subtitle pada hasil upload.",
+                    })
+                except PermissionError as exc:
+                    self._send_json(401, {"message": str(exc)})
+                except ValueError as exc:
+                    self._send_json(400, {"message": str(exc)})
+                except Exception as exc:
+                    log.exception("Upload YouTube multibahasa gagal")
+                    self._send_json(503, {"message": "Upload YouTube melalui Worker gagal: " + str(exc)[:700]})
                 return
 
             if path == "/api/analytics/sync":
