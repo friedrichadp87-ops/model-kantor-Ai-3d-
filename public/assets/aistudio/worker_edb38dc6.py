@@ -4793,6 +4793,7 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
     }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
     warnings = []
+    metadata_update_success = True
     if video_id:
         if manifest.get("metadataFingerprint") != metadata_fingerprint:
             try:
@@ -4809,6 +4810,7 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
                     },
                 ).execute()
             except Exception as exc:
+                metadata_update_success = False
                 detail = str(exc)[:500]
                 warnings.append("Metadata video tidak dapat diperbarui: " + detail)
                 log.warning("Metadata video %s gagal diperbarui: %s", video_id, detail)
@@ -4875,7 +4877,8 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
         finally:
             subtitle_path.unlink(missing_ok=True)
         manifest["subtitleStatuses"] = subtitle_statuses
-        manifest["metadataFingerprint"] = metadata_fingerprint
+        if metadata_update_success:
+            manifest["metadataFingerprint"] = metadata_fingerprint
         _save_youtube_upload_manifest(manifest_path, manifest)
 
     # The durable manifest makes the video idempotent, so the MP4 can be
