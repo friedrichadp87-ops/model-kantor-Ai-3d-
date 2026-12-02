@@ -4792,12 +4792,26 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
         "madeForKids": bool(payload.get("madeForKids", False)),
     }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
+    warnings = []
     if video_id:
         if manifest.get("metadataFingerprint") != metadata_fingerprint:
-            youtube.videos().update(
-                part="snippet,localizations",
-                body={"id": video_id, "snippet": snippet, "localizations": localizations},
-            ).execute()
+            try:
+                youtube.videos().update(
+                    part="snippet,localizations,status",
+                    body={
+                        "id": video_id,
+                        "snippet": snippet,
+                        "localizations": localizations,
+                        "status": {
+                            "privacyStatus": privacy_status,
+                            "selfDeclaredMadeForKids": bool(payload.get("madeForKids", False)),
+                        },
+                    },
+                ).execute()
+            except Exception as exc:
+                detail = str(exc)[:500]
+                warnings.append("Metadata video tidak dapat diperbarui: " + detail)
+                log.warning("Metadata video %s gagal diperbarui: %s", video_id, detail)
     else:
         body = {
             "snippet": snippet,
@@ -4824,7 +4838,6 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
         _save_youtube_upload_manifest(manifest_path, manifest)
 
     subtitle_statuses = dict(manifest.get("subtitleStatuses") or {})
-    warnings = []
     caption_names = {"id": "Indonesian", "en": "English", "es": "Spanish"}
     for language, srt in subtitles.items():
         existing = subtitle_statuses.get(language)
