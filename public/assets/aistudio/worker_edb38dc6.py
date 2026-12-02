@@ -67,6 +67,10 @@ BIBLE_SOURCE_DIR.mkdir(parents=True, exist_ok=True)
 TASK_DB = LOCAL_APP_DATA / "workforce.sqlite3"
 OUTPUT_DIR = LOCAL_APP_DATA / "produced"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+YOUTUBE_UPLOAD_STAGING_DIR = LOCAL_APP_DATA / "youtube-upload-staging"
+YOUTUBE_UPLOAD_MANIFEST_DIR = LOCAL_APP_DATA / "youtube-upload-manifests"
+YOUTUBE_UPLOAD_STAGING_DIR.mkdir(parents=True, exist_ok=True)
+YOUTUBE_UPLOAD_MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
 VIDEO_EDITOR_ROOT = LOCAL_APP_DATA / "video-editor"
 VIDEO_EDITOR_ROOT.mkdir(parents=True, exist_ok=True)
 VIDEO_EDITOR_RENDER_LOCK = threading.Lock()
@@ -192,6 +196,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
     "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
 ]
@@ -4637,6 +4642,239 @@ def upload_church_shorts_clip(clip_id: str, owner_uid: str, privacy_status: str 
                     (video_id, privacy_status, time.time(), clip_id, owner_uid))
     return {"youtubeVideoId": video_id, "title": title, "privacyStatus": privacy_status,
             "youtubeUrl": f"https://www.youtube.com/shorts/{video_id}", "status": "uploaded"}
+
+
+
+def _youtube_upload_owner_key(owner_uid: str) -> str:
+    return hashlib.sha256(owner_uid.encode("utf-8")).hexdigest()[:32]
+
+
+def _youtube_upload_manifest_path(owner_uid: str, run_id: str) -> Path:
+    key = hashlib.sha256((owner_uid + ":" + run_id).encode("utf-8")).hexdigest()
+    return YOUTUBE_UPLOAD_MANIFEST_DIR / (key + ".json")
+
+
+def _save_youtube_upload_manifest(path: Path, manifest: dict[str, Any]) -> None:
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Upload a reviewed MP4 through the Worker-owned Desktop OAuth connection.
+
+    Video metadata is inserted together with the video. Subtitle failures are
+    isolated per language and never roll back a successful video upload.
+    """
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+
+    channel_key = str(payload.get("channelId", "")).strip()
+    if channel_key not in ("daily-faith-inspiration", "bible-stories-3d", "bible-facts-mysteries"):
+        raise ValueError("Channel ID upload multibahasa tidak dikenal.")
+
+    run_id = str(payload.get("runId", "")).strip()
+    if not run_id or len(run_id) > 140 or not re.fullmatch(r"[A-Za-z0-9_.-]+", run_id):
+        raise ValueError("Run ID upload tidak valid.")
+
+    privacy_status = str(payload.get("privacyStatus", "unlisted")).strip().lower()
+    if privacy_status not in ("private", "unlisted", "public"):
+        raise ValueError("Privacy status tidak valid.")
+
+    default_language = str(payload.get("defaultLanguage", "id")).lower()
+    default_audio_language = str(payload.get("defaultAudioLanguage", "id")).lower()
+    if default_language not in ("id", "en") or default_audio_language not in ("id", "en"):
+        raise ValueError("Bahasa utama atau bahasa audio harus id atau en.")
+
+    localizations_raw = payload.get("localizations")
+    subtitles_raw = payload.get("subtitles")
+    if not isinstance(localizations_raw, dict) or not isinstance(subtitles_raw, dict):
+        raise ValueError("Metadata localization dan subtitle harus berupa objek JSON.")
+
+    allowed_languages = {"id", "en", "es"}
+    localizations: dict[str, dict[str, str]] = {}
+    for language, value in localizations_raw.items():
+        if language not in allowed_languages or not isinstance(value, dict):
+            raise ValueError("Kode bahasa localization tidak valid.")
+        title = str(value.get("title", "")).strip()
+        description = str(value.get("description", "")).strip()
+        if not title or len(title) > 100 or len(description) > 5000:
+            raise ValueError("Judul/deskripsi localization kosong atau melewati batas YouTube.")
+        localizations[language] = {"title": title, "description": description}
+    if default_language not in localizations:
+        raise ValueError("Localization bahasa utama tidak ditemukan.")
+    if not localizations:
+        raise ValueError("Minimal satu localization wajib diisi.")
+
+    subtitles: dict[str, str] = {}
+    for language, value in subtitles_raw.items():
+        if language not in allowed_languages:
+            raise ValueError("Kode bahasa subtitle tidak dikenal.")
+        if language not in localizations:
+            raise ValueError("Bahasa subtitle harus memiliki pasangan localization.")
+        srt = str(value or "").strip()
+        if not srt or len(srt.encode("utf-8")) > 5 * 1024 * 1024 or "-->" not in srt:
+            raise ValueError(f"Isi subtitle {language.upper()} kosong, terlalu besar, atau bukan SRT.")
+        subtitles[language] = srt
+
+    tags_raw = payload.get("tags")
+    if not isinstance(tags_raw, list):
+        tags_raw = []
+    tags = []
+    seen_tags = set()
+    for value in tags_raw:
+        tag = re.sub(r"[^\w -]", "", str(value or ""), flags=re.UNICODE).strip()[:30]
+        key = tag.casefold()
+        if tag and key not in seen_tags:
+            seen_tags.add(key)
+            tags.append(tag)
+        if len(tags) >= 30:
+            break
+
+    snippet = {
+        "title": localizations[default_language]["title"],
+        "description": localizations[default_language]["description"],
+        "tags": tags,
+        "categoryId": "27",
+        "defaultLanguage": default_language,
+        "defaultAudioLanguage": default_audio_language,
+    }
+    manifest_path = _youtube_upload_manifest_path(owner_uid, run_id)
+    manifest: dict[str, Any] = {}
+    if manifest_path.exists():
+        try:
+            candidate = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(candidate, dict) and candidate.get("ownerUid") == owner_uid and candidate.get("channelId") == channel_key:
+                manifest = candidate
+        except Exception:
+            log.exception("Manifest upload YouTube tidak dapat dibaca; upload baru akan dibuat.")
+    video_id = str(manifest.get("videoId", "")).strip()
+    owner_stage_dir = (YOUTUBE_UPLOAD_STAGING_DIR / _youtube_upload_owner_key(owner_uid)).resolve()
+    video_path = Path(str(payload.get("videoPath", ""))).expanduser().resolve()
+    if not video_id:
+        if not video_path.is_file() or not video_path.is_relative_to(owner_stage_dir) or video_path.suffix.lower() != ".mp4":
+            raise ValueError("File MP4 tidak ditemukan di area staging Worker untuk akun ini.")
+        if video_path.stat().st_size < 20_000 or video_path.stat().st_size > 2 * 1024 * 1024 * 1024:
+            raise ValueError("Ukuran MP4 harus 20 KB sampai 2 GB.")
+        with video_path.open("rb") as handle:
+            header = handle.read(16)
+        if len(header) < 12 or header[4:8] != b"ftyp":
+            raise ValueError("File yang diterima Worker bukan MP4 yang valid.")
+
+    connection = dict(connections.get(channel_key) or {})
+    if connection.get("ownerUid") != owner_uid or connection.get("status") != "connected":
+        raise RuntimeError("Channel YouTube belum terhubung melalui Desktop OAuth pada Windows Production Worker.")
+    credentials = get_saved_youtube_credentials(channel_key)
+    youtube = build("youtube", "v3", credentials=credentials, cache_discovery=False)
+    channel_response = youtube.channels().list(part="id,snippet", mine=True, maxResults=10).execute()
+    owned_ids = {item.get("id") for item in (channel_response.get("items") or [])}
+    if connection.get("youtubeChannelId") not in owned_ids:
+        raise RuntimeError("Akun Desktop OAuth tidak cocok dengan channel YouTube yang dipilih.")
+
+    metadata_fingerprint = hashlib.sha256(json.dumps({
+        "snippet": snippet,
+        "localizations": localizations,
+        "privacyStatus": privacy_status,
+        "madeForKids": bool(payload.get("madeForKids", False)),
+    }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+    if video_id:
+        if manifest.get("metadataFingerprint") != metadata_fingerprint:
+            youtube.videos().update(
+                part="snippet,localizations",
+                body={"id": video_id, "snippet": snippet, "localizations": localizations},
+            ).execute()
+    else:
+        body = {
+            "snippet": snippet,
+            "localizations": localizations,
+            "status": {
+                "privacyStatus": privacy_status,
+                "selfDeclaredMadeForKids": bool(payload.get("madeForKids", False)),
+            },
+        }
+        media = MediaFileUpload(str(video_path), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
+        inserted = youtube.videos().insert(part="snippet,status,localizations", body=body, media_body=media).execute()
+        video_id = str(inserted.get("id", "")).strip()
+        if not video_id:
+            raise RuntimeError("YouTube tidak mengembalikan Video ID setelah upload.")
+        manifest = {
+            "ownerUid": owner_uid,
+            "channelId": channel_key,
+            "runId": run_id,
+            "videoId": video_id,
+            "metadataFingerprint": metadata_fingerprint,
+            "subtitleStatuses": {},
+            "createdAt": int(time.time()),
+        }
+        _save_youtube_upload_manifest(manifest_path, manifest)
+
+    subtitle_statuses = dict(manifest.get("subtitleStatuses") or {})
+    warnings = []
+    caption_names = {"id": "Indonesian", "en": "English", "es": "Spanish"}
+    for language, srt in subtitles.items():
+        existing = subtitle_statuses.get(language)
+        if isinstance(existing, dict) and existing.get("status") == "uploaded":
+            continue
+        subtitle_path = owner_stage_dir / (hashlib.sha256((run_id + ":" + language).encode("utf-8")).hexdigest() + ".srt")
+        subtitle_path.parent.mkdir(parents=True, exist_ok=True)
+        subtitle_path.write_text(srt, encoding="utf-8-sig")
+        try:
+            media = MediaFileUpload(str(subtitle_path), mimetype="application/octet-stream", resumable=False)
+            caption = youtube.captions().insert(
+                part="snippet",
+                body={"snippet": {
+                    "videoId": video_id,
+                    "language": language,
+                    "name": caption_names[language],
+                    "isDraft": False,
+                }},
+                media_body=media,
+            ).execute()
+            subtitle_statuses[language] = {
+                "status": "uploaded",
+                "captionId": str(caption.get("id", "")),
+                "updatedAt": int(time.time()),
+            }
+            log.info("Subtitle %s berhasil diunggah untuk video %s.", language, video_id)
+        except Exception as exc:
+            detail = str(exc)[:500]
+            lower = detail.lower()
+            if "insufficient" in lower or "scope" in lower or "unauthorized" in lower:
+                detail = "Izin subtitle belum tersedia. Hubungkan ulang channel melalui Desktop OAuth agar Worker meminta izin YouTube tambahan (youtube.force-ssl). " + detail
+            subtitle_statuses[language] = {"status": "warning", "error": detail, "updatedAt": int(time.time())}
+            warnings.append(f"Subtitle {language.upper()} gagal: {detail}")
+            log.warning("Subtitle %s gagal untuk video %s: %s", language, video_id, detail)
+        finally:
+            subtitle_path.unlink(missing_ok=True)
+        manifest["subtitleStatuses"] = subtitle_statuses
+        manifest["metadataFingerprint"] = metadata_fingerprint
+        _save_youtube_upload_manifest(manifest_path, manifest)
+
+    # Keep the staged MP4 only while at least one requested subtitle still needs a retry.
+    all_tracks_done = all(
+        isinstance(subtitle_statuses.get(language), dict) and subtitle_statuses[language].get("status") == "uploaded"
+        for language in subtitles
+    )
+    if all_tracks_done and video_path.is_file() and video_path.is_relative_to(owner_stage_dir):
+        video_path.unlink(missing_ok=True)
+
+    title = localizations[default_language]["title"]
+    return {
+        "status": "uploaded",
+        "videoId": video_id,
+        "videoUrl": f"https://www.youtube.com/watch?v={video_id}",
+        "title": title,
+        "channelId": channel_key,
+        "privacyStatus": privacy_status,
+        "defaultLanguage": default_language,
+        "defaultAudioLanguage": default_audio_language,
+        "localizations": localizations,
+        "subtitleStatuses": subtitle_statuses,
+        "warnings": warnings,
+        "message": "Video utama berhasil diunggah. Subtitle berhasil diproses sebagian/seluruhnya; periksa status masing-masing trek.",
+    }
+
 
 def get_saved_youtube_credentials(channel_key: str):
     from google.oauth2.credentials import Credentials
