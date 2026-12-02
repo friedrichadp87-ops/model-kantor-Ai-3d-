@@ -1120,7 +1120,7 @@ export function ProductionOrchestratorDrawer({
         channelId: source.channelId,
         videoDataUrl: source.assembledVideo.dataUrl,
         metadata: source.youtubeMetadata,
-        privacyStatus: settingsData.privacyStatus || 'unlisted',
+        privacyStatus: 'unlisted',
         runId: source.id,
         workerBaseUrl: workerBase,
         automatic,
