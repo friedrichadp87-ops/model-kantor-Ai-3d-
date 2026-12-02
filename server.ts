@@ -2836,7 +2836,7 @@ Perintah Pemilik Studio: ${input.command}`;
         throw new Error(`SEO Publisher belum menghasilkan judul yang layak untuk bahasa ${language.toUpperCase()}.`);
       }
       if (!localeDescription) throw new Error(`SEO Publisher belum menghasilkan deskripsi ${language.toUpperCase()}.`);
-      const localeHashtags = localeDescription.match(/#[\\p{L}\\p{N}_]+/gu) ?? [];
+      const localeHashtags = localeDescription.match(/#[\p{L}\p{N}_]+/gu) ?? [];
       if (localeHashtags.length < 3 || localeHashtags.length > 5) {
         throw new Error(`Deskripsi ${language.toUpperCase()} harus memuat 3–5 hashtag yang sesuai bahasanya.`);
       }
