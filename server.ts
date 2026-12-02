@@ -2836,6 +2836,10 @@ Perintah Pemilik Studio: ${input.command}`;
         throw new Error(`SEO Publisher belum menghasilkan judul yang layak untuk bahasa ${language.toUpperCase()}.`);
       }
       if (!localeDescription) throw new Error(`SEO Publisher belum menghasilkan deskripsi ${language.toUpperCase()}.`);
+      const localeHashtags = localeDescription.match(/#[\\p{L}\\p{N}_]+/gu) ?? [];
+      if (localeHashtags.length < 3 || localeHashtags.length > 5) {
+        throw new Error(`Deskripsi ${language.toUpperCase()} harus memuat 3–5 hashtag yang sesuai bahasanya.`);
+      }
       localizations[language] = { title: localeTitle.slice(0, 85), description: localeDescription.slice(0, 5000) };
       const rawSegments = rawSubtitleSegments[language];
       if (!Array.isArray(rawSegments) || rawSegments.length !== scenes.length) {
@@ -2851,7 +2855,10 @@ Perintah Pemilik Studio: ${input.command}`;
     for (const language of seoLanguages) {
       if (!subtitleTracks[language]) throw new Error(`Generator SRT gagal membuat trek bahasa ${language.toUpperCase()}.`);
     }
-    const tags = Array.from(new Set(normalizeStringArray(rawMeta.tags)
+    const tagCandidates = normalizeStringArray(rawMeta.tags).length
+      ? normalizeStringArray(rawMeta.tags)
+      : normalizeStringArray(rawMeta.hashtags);
+    const tags = Array.from(new Set(tagCandidates
       .map((tag) => tag.replace(/^#/, '').trim()).filter(Boolean)))
       .slice(0, 30).map((tag) => tag.slice(0, 30));
     const hashtags = Array.from(new Set(Object.values(localizations).flatMap((locale) =>
