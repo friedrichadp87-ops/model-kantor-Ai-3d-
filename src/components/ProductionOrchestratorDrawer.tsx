@@ -2183,10 +2183,10 @@ export function ProductionOrchestratorDrawer({
                                 id={'seo-title-' + activeSeoLanguage}
                                 value={previewLocalization?.title ?? ''}
                                 onChange={(event) => updatePreviewLocalization(activeSeoLanguage, 'title', event.target.value)}
-                                maxLength={100}
+                                maxLength={85}
                                 className={'w-full rounded-lg border px-3 py-2 text-xs focus:border-blue-500 focus:outline-none ' + inputBg}
                               />
-                              <p className={'mt-1 text-right text-[10px] ' + mutedText}>{(previewLocalization?.title ?? '').length}/100 karakter</p>
+                              <p className={'mt-1 text-right text-[10px] ' + mutedText}>{(previewLocalization?.title ?? '').length}/85 karakter</p>
                             </div>
                             <div>
                               <label className="mb-1 block text-[11px] font-semibold" htmlFor={'seo-description-' + activeSeoLanguage}>Deskripsi YouTube</label>
