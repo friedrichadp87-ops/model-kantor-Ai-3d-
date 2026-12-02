@@ -81,6 +81,8 @@ test('payload sanitizers strip undefined, bound string lengths, and match Firest
     '2026-11-23T00:00:00.000Z'
   );
   assert.equal(settings.ownerUid, 'uid_abc');
+  assert.equal(settings.channelTemplates['daily-faith-inspiration'].defaultLanguage, 'id');
+  assert.equal(settings.channelTemplates['daily-faith-inspiration'].multilingualEnabled, true);
   assert.equal(settings.providerConfig.ollama.baseUrl, 'http://127.0.0.1:11434');
   assert.equal(settings.providerConfig.elevenlabs.stability, 1);
   assert.equal(settings.providerConfig.elevenlabs.similarityBoost, 0);
