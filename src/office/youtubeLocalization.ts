@@ -122,16 +122,16 @@ export interface SrtValidationResult {
 }
 
 export function validateSrtContent(input: string): SrtValidationResult {
-  const normalized = input.replace(/\\r\\n?/g, '\\n').trim();
+  const normalized = input.replace(/\r\n?/g, '\n').trim();
   if (!normalized) return { valid: false, error: 'Isi subtitle kosong.' };
-  const blocks = normalized.split(/\\n{2,}/);
+  const blocks = normalized.split(/\n{2,}/);
   let previousEnd = -1;
   for (let index = 0; index < blocks.length; index += 1) {
-    const lines = blocks[index].split('\\n');
-    if (lines.length < 3 || !/^\\d+$/.test(lines[0].trim())) {
+    const lines = blocks[index].split('\n');
+    if (lines.length < 3 || !/^\d+$/.test(lines[0].trim())) {
       return { valid: false, error: `Cue SRT nomor ${index + 1} tidak memiliki nomor dan timestamp yang benar.` };
     }
-    const match = /^(\\d{2}):(\\d{2}):(\\d{2}),(\\d{3}) --> (\\d{2}):(\\d{2}):(\\d{2}),(\\d{3})$/.exec(lines[1].trim());
+    const match = /^(\d{2}):(\d{2}):(\d{2}),(\d{3}) --> (\d{2}):(\d{2}):(\d{2}),(\d{3})$/.exec(lines[1].trim());
     if (!match) return { valid: false, error: `Timestamp pada cue ${index + 1} tidak valid.` };
     const start = (((Number(match[1]) * 60 + Number(match[2])) * 60 + Number(match[3])) * 1000) + Number(match[4]);
     const end = (((Number(match[5]) * 60 + Number(match[6])) * 60 + Number(match[7])) * 1000) + Number(match[8]);
