@@ -1,6 +1,7 @@
 import type { ShortsChannelId } from '../office/shortsFactory';
 import { auth } from './client';
 import type { PipelineYoutubeMetadata } from '../office/productionPipeline';
+import { validateSrtContent } from '../office/youtubeLocalization';
 
 export interface YoutubeUploadOptions {
   channelId: ShortsChannelId;
@@ -9,6 +10,7 @@ export interface YoutubeUploadOptions {
   privacyStatus: 'private' | 'unlisted' | 'public';
   runId: string;
   workerBaseUrl: string;
+  automatic: boolean;
   onProgress?: (percent: number) => void;
 }
 
@@ -39,6 +41,16 @@ async function readWorkerJson(response: Response): Promise<WorkerUploadResponse>
 }
 
 export async function uploadVideoToYoutube(options: YoutubeUploadOptions): Promise<YoutubeUploadResult> {
+  const languages = options.metadata.multilingualEnabled ? ['id', 'en', 'es'] as const : [options.metadata.defaultLanguage];
+  for (const language of languages) {
+    const localized = options.metadata.localizations[language];
+    if (!localized?.title?.trim() || !localized.description?.trim()) {
+      throw new Error(`Judul dan deskripsi ${language.toUpperCase()} wajib diisi sebelum upload.`);
+    }
+    const srt = options.metadata.subtitles[language] ?? '';
+    const validation = validateSrtContent(srt);
+    if (!validation.valid) throw new Error(`Subtitle ${language.toUpperCase()} tidak valid: ${validation.error}`);
+  }
   const videoBlob = await (await fetch(options.videoDataUrl)).blob();
   if (!videoBlob.size || !videoBlob.type.startsWith('video/')) {
     throw new Error('File video final tidak valid atau kosong.');
@@ -92,6 +104,7 @@ export async function uploadVideoToYoutube(options: YoutubeUploadOptions): Promi
     subtitles: options.metadata.subtitles,
     madeForKids: options.metadata.madeForKids,
     runId: options.runId,
+    automatic: options.automatic,
   };
   const uploadResponse = await fetch(workerBase + '/api/youtube/upload', {
     method: 'POST',
