@@ -12,6 +12,11 @@ test('buildLocalizedSrt creates three aligned SubRip tracks with valid timestamp
     en: ['When life feels hard, keep trusting in God.', 'He is always with you.'],
     es: ['Cuando la vida sea difícil, sigue confiando en Dios.', 'Él siempre está contigo.'],
   });
+  const timelines = (['id', 'en', 'es'] as const).map((language) =>
+    (tracks[language] ?? '').trim().split(/\n\s*\n/).map((cue) => cue.split('\n')[1])
+  );
+  assert.deepEqual(timelines[0], timelines[1]);
+  assert.deepEqual(timelines[1], timelines[2]);
   for (const language of ['id', 'en', 'es'] as const) {
     const srt = tracks[language] ?? '';
     assert.match(srt, /^1\n00:00:00,000 --> 00:00:03,500/m);
