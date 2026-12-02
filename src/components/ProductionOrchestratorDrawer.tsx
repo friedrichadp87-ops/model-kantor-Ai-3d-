@@ -1142,6 +1142,30 @@ export function ProductionOrchestratorDrawer({
       if (automatic) setSavedNotice('QC lulus, tetapi upload otomatis gagal: ' + message);
     } finally { setYoutubeUploadBusy(false); }
   };
+  const updatePreviewLocalization = (language: 'id' | 'en' | 'es', field: 'title' | 'description', value: string) => {
+    setRunState((prev) => {
+      if (!prev?.youtubeMetadata) return prev;
+      const current = prev.youtubeMetadata.localizations[language] ?? { title: '', description: '' };
+      const nextLocale = { ...current, [field]: value };
+      return {
+        ...prev,
+        youtubeMetadata: {
+          ...prev.youtubeMetadata,
+          localizations: { ...prev.youtubeMetadata.localizations, [language]: nextLocale },
+          ...(language === prev.youtubeMetadata.defaultLanguage
+            ? { seoTitle: nextLocale.title, description: nextLocale.description }
+            : {}),
+        },
+      };
+    });
+  };
+
+  const updatePreviewSubtitle = (language: 'id' | 'en' | 'es', value: string) => {
+    setRunState((prev) => prev?.youtubeMetadata
+      ? { ...prev, youtubeMetadata: { ...prev.youtubeMetadata, subtitles: { ...prev.youtubeMetadata.subtitles, [language]: value } } }
+      : prev);
+  };
+
   const handleSaveApprovedToQueue = () => {
     if (!runState?.storyPlan || !runState.finalQc) return;
     const isApproved = runState.finalQc.readyForYoutubeUpload;
