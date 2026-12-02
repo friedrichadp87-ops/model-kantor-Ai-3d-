@@ -4676,6 +4676,10 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
     run_id = str(payload.get("runId", "")).strip()
     if not run_id or len(run_id) > 140 or not re.fullmatch(r"[A-Za-z0-9_.-]+", run_id):
         raise ValueError("Run ID upload tidak valid.")
+    # Autopilot uploads must respect the existing Sunday rest window; an
+    # owner-triggered manual upload remains available for explicit review.
+    if payload.get("automatic") is True:
+        assert_working_day()
 
     privacy_status = str(payload.get("privacyStatus", "unlisted")).strip().lower()
     if privacy_status not in ("private", "unlisted", "public"):
@@ -4712,10 +4716,20 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
             raise ValueError("Kode bahasa subtitle tidak dikenal.")
         if language not in localizations:
             raise ValueError("Bahasa subtitle harus memiliki pasangan localization.")
-        srt = str(value or "").strip()
-        if not srt or len(srt.encode("utf-8")) > 5 * 1024 * 1024 or "-->" not in srt:
-            raise ValueError(f"Isi subtitle {language.upper()} kosong, terlalu besar, atau bukan SRT.")
+        srt = str(value or "").replace("\r\n", "\n").strip()
+        if not srt or len(srt.encode("utf-8")) > 5 * 1024 * 1024:
+            raise ValueError(f"Isi subtitle {language.upper()} kosong atau terlalu besar.")
+        for cue_index, block in enumerate(re.split(r"\n{2,}", srt), start=1):
+            lines = block.split("\n")
+            if len(lines) < 3 or not re.fullmatch(r"\d+", lines[0].strip()):
+                raise ValueError(f"Format cue {cue_index} subtitle {language.upper()} tidak valid.")
+            if not re.fullmatch(r"\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}", lines[1].strip()):
+                raise ValueError(f"Timestamp cue {cue_index} subtitle {language.upper()} tidak valid.")
+            if len(lines[2:]) > 2 or not lines[2:] or any(not line.strip() or len(line) > 42 for line in lines[2:]):
+                raise ValueError(f"Baris teks cue {cue_index} subtitle {language.upper()} melebihi batas dua baris/42 karakter.")
         subtitles[language] = srt
+    if set(subtitles) != set(localizations):
+        raise ValueError("Setiap bahasa metadata harus memiliki trek subtitle SRT yang sesuai.")
 
     tags_raw = payload.get("tags")
     if not isinstance(tags_raw, list):
@@ -6557,6 +6571,8 @@ class Handler(BaseHTTPRequestHandler):
                         "warnings": warnings,
                         "message": "Video utama berhasil diunggah. Periksa status ketiga subtitle pada hasil upload.",
                     })
+                except OperationPausedError as exc:
+                    self._send_json(409, {"status": "paused", "code": "SUNDAY_REST_WINDOW", "message": str(exc)})
                 except PermissionError as exc:
                     self._send_json(401, {"message": str(exc)})
                 except ValueError as exc:
