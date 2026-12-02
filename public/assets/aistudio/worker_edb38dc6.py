@@ -43,7 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.6.5"
+APP_VERSION = "1.6.6"
 PORT_DEFAULT = 8765
 DASHBOARD_URL = "https://officecontent.netlify.app/"
 
@@ -4865,12 +4865,9 @@ def upload_multilingual_youtube_video(owner_uid: str, payload: dict[str, Any]) -
         manifest["metadataFingerprint"] = metadata_fingerprint
         _save_youtube_upload_manifest(manifest_path, manifest)
 
-    # Keep the staged MP4 only while at least one requested subtitle still needs a retry.
-    all_tracks_done = all(
-        isinstance(subtitle_statuses.get(language), dict) and subtitle_statuses[language].get("status") == "uploaded"
-        for language in subtitles
-    )
-    if all_tracks_done and video_path.is_file() and video_path.is_relative_to(owner_stage_dir):
+    # The durable manifest makes the video idempotent, so the MP4 can be
+    # removed even when a subtitle needs retry; retry only resends its SRT.
+    if video_path.is_file() and video_path.is_relative_to(owner_stage_dir):
         video_path.unlink(missing_ok=True)
 
     title = localizations[default_language]["title"]
