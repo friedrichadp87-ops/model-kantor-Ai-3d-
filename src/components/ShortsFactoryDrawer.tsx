@@ -202,6 +202,12 @@ export function ShortsFactoryDrawer({
   const [draftClosingCta, setDraftClosingCta] = useState<string>(
     channelTemplates['bible-stories-3d'].closingCta
   );
+  const [draftDefaultLanguage, setDraftDefaultLanguage] = useState<'id' | 'en'>(
+    channelTemplates['bible-stories-3d'].defaultLanguage
+  );
+  const [draftMultilingualEnabled, setDraftMultilingualEnabled] = useState<boolean>(
+    channelTemplates['bible-stories-3d'].multilingualEnabled
+  );
   const [templateError, setTemplateError] = useState<string | null>(null);
   const [templateSavedNotice, setTemplateSavedNotice] = useState<string | null>(null);
 
@@ -211,6 +217,8 @@ export function ShortsFactoryDrawer({
     setDraftVisualStyle(tpl.visualStyle);
     setDraftDefaultDuration(tpl.defaultDuration);
     setDraftClosingCta(tpl.closingCta);
+    setDraftDefaultLanguage(tpl.defaultLanguage);
+    setDraftMultilingualEnabled(tpl.multilingualEnabled);
     setTemplateError(null);
   }, [templateChannelId, channelTemplates]);
 
@@ -259,6 +267,7 @@ export function ShortsFactoryDrawer({
   const tplScriptId = useId();
   const tplVisualId = useId();
   const tplCtaId = useId();
+  const tplLanguageId = useId();
 
   const jakartaStatus = useMemo(() => getJakartaOperationStatus(), []);
   const fullCanonSummary = useMemo(() => estimateSeriesEpisodes(PROTESTANT_BIBLE_BOOKS), []);
@@ -521,6 +530,8 @@ export function ShortsFactoryDrawer({
       visualStyle: draftVisualStyle,
       defaultDuration: draftDefaultDuration,
       closingCta: draftClosingCta,
+      defaultLanguage: draftDefaultLanguage,
+      multilingualEnabled: draftMultilingualEnabled,
       updatedAt: new Date().toISOString(),
     });
     if (!check.ok) {
@@ -1346,6 +1357,22 @@ export function ShortsFactoryDrawer({
                   placeholder="Contoh: Simpan renungan ini untuk menguatkan hatimu hari ini."
                   className={`mt-1 w-full rounded-lg border px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none ${inputSurface}`}
                 />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-500/20 p-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor={tplLanguageId} className="text-xs font-semibold">Bahasa Utama Video</label>
+                  <select id={tplLanguageId} value={draftDefaultLanguage} onChange={(e) => setDraftDefaultLanguage(e.target.value === 'en' ? 'en' : 'id')}
+                    className={`mt-1 w-full rounded-lg border px-2.5 py-2 text-xs focus:border-blue-500 focus:outline-none ${inputSurface}`}>
+                    <option value="id">Indonesia (ID)</option>
+                    <option value="en">English (EN)</option>
+                  </select>
+                  <p className={`mt-1 text-[10px] ${mutedText}`}>Dipakai untuk judul utama dan penanda bahasa audio YouTube. Pengaturan tersimpan per channel.</p>
+                </div>
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg p-2 text-xs">
+                  <input type="checkbox" checked={draftMultilingualEnabled} onChange={(e) => setDraftMultilingualEnabled(e.target.checked)} className="mt-0.5 h-4 w-4 accent-blue-600" />
+                  <span><strong>Aktifkan Paket Multibahasa (ID, EN, ES)</strong><span className={`mt-1 block text-[10px] ${mutedText}`}>Menghasilkan metadata dan subtitle dalam tiga bahasa saat aktif.</span></span>
+                </label>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
