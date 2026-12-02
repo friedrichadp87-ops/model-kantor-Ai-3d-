@@ -2788,15 +2788,57 @@ Perintah Pemilik Studio: ${input.command}`;
       estimatedWordCount: fullScript.split(/\s+/).filter(Boolean).length,
     };
 
+    const rawLocalizations = rawMeta.localizations && typeof rawMeta.localizations === 'object'
+      ? rawMeta.localizations as Record<string, unknown>
+      : {};
+    const rawSubtitleSegments = rawMeta.subtitleSegments && typeof rawMeta.subtitleSegments === 'object'
+      ? rawMeta.subtitleSegments as Record<string, unknown>
+      : {};
+    const localizations: Partial<Record<PublishingLanguage, { title: string; description: string }>> = {};
+    const subtitleInputs: Partial<Record<PublishingLanguage, string[]>> = {};
+    for (const language of seoLanguages) {
+      const rawLocale = rawLocalizations[language] && typeof rawLocalizations[language] === 'object'
+        ? rawLocalizations[language] as Record<string, unknown>
+        : {};
+      const localeTitle = String(rawLocale.title ?? (language === defaultLanguage ? rawMeta.seoTitle : '')).trim();
+      const localeDescription = String(rawLocale.description ?? (language === defaultLanguage ? rawMeta.description : '')).trim()
+        || `${storyPlan.coreMessage}\n\nReferensi: ${bibleReferences.join(', ') || storyPlan.bookOrScope}`;
+      if (!localeTitle || localeTitle.length < 5) {
+        throw new Error(`SEO Publisher belum menghasilkan judul yang layak untuk bahasa ${language.toUpperCase()}.`);
+      }
+      if (!localeDescription) throw new Error(`SEO Publisher belum menghasilkan deskripsi ${language.toUpperCase()}.`);
+      localizations[language] = { title: localeTitle.slice(0, 85), description: localeDescription.slice(0, 5000) };
+      const rawSegments = rawSubtitleSegments[language];
+      if (!Array.isArray(rawSegments) || rawSegments.length !== scenes.length) {
+        throw new Error(`SEO Publisher harus menghasilkan tepat ${scenes.length} segmen subtitle untuk ${language.toUpperCase()}.`);
+      }
+      const segments = rawSegments.map((item) => String(item ?? '').trim());
+      if (segments.some((item) => !item)) throw new Error(`Ada segmen subtitle kosong pada bahasa ${language.toUpperCase()}.`);
+      subtitleInputs[language] = segments;
+    }
+    const defaultLocalization = localizations[defaultLanguage];
+    if (!defaultLocalization) throw new Error('SEO Publisher tidak menghasilkan localization sesuai bahasa utama channel.');
+    const subtitleTracks = buildLocalizedSrt(scenes, subtitleInputs);
+    for (const language of seoLanguages) {
+      if (!subtitleTracks[language]) throw new Error(`Generator SRT gagal membuat trek bahasa ${language.toUpperCase()}.`);
+    }
+    const tags = Array.from(new Set(normalizeStringArray(rawMeta.tags)
+      .map((tag) => tag.replace(/^#/, '').trim()).filter(Boolean)))
+      .slice(0, 30).map((tag) => tag.slice(0, 30));
+    const hashtags = Array.from(new Set(Object.values(localizations).flatMap((locale) =>
+      (locale?.description.match(/#[\\p{L}\\p{N}_]+/gu) ?? []))))
+      .slice(0, 12);
     const youtubeMetadata = {
-      seoTitle: String(rawMeta.seoTitle ?? storyPlan.episodeTitle).trim().slice(0, 100),
-      description:
-        String(rawMeta.description ?? '').trim() ||
-        `${storyPlan.coreMessage}\n\nReferensi: ${bibleReferences.join(', ') || storyPlan.bookOrScope}`,
-      hashtags:
-        normalizeStringArray(rawMeta.hashtags).length > 0
-          ? normalizeStringArray(rawMeta.hashtags).slice(0, 8)
-          : ['#Shorts', '#Alkitab', '#ImanKristen'],
+      seoTitle: defaultLocalization.title,
+      description: defaultLocalization.description,
+      hashtags: hashtags.length ? hashtags : normalizeStringArray(rawMeta.hashtags).slice(0, 8),
+      tags,
+      defaultLanguage,
+      // Audio narasi produksi saat ini dibuat dalam Bahasa Indonesia.
+      defaultAudioLanguage: 'id' as const,
+      multilingualEnabled,
+      localizations,
+      subtitles: subtitleTracks,
       madeForKids: channel.madeForKids,
       targetChannelName: channel.name,
     };
