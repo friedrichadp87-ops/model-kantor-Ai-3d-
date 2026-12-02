@@ -26,6 +26,7 @@ import {
   type ShortsDuration,
 } from './src/office/shortsFactory.ts';
 import { getSpecialistById } from './src/office/agentRoster.ts';
+import { buildLocalizedSrt, PUBLISHING_LANGUAGES, type DefaultPublishingLanguage, type PublishingLanguage } from './src/office/youtubeLocalization.ts';
 import {
   mergeProviderConfig,
   normalizeOllamaBaseUrl,
@@ -2571,6 +2572,14 @@ Kembalikan HANYA JSON valid (tanpa markdown codefence):
     const blueprint = getChannelWorkflowBlueprint(input.channelId);
     const wordBudget = computeScriptWordBudget(input.durationSeconds);
     const providerCfg = mergeProviderConfig(body?.providerConfig);
+    const channelSettings = body?.channelTemplate && typeof body.channelTemplate === 'object'
+      ? body.channelTemplate
+      : {};
+    const defaultLanguage: DefaultPublishingLanguage = channelSettings.defaultLanguage === 'en' ? 'en' : 'id';
+    const multilingualEnabled = channelSettings.multilingualEnabled !== false;
+    const seoLanguages: PublishingLanguage[] = multilingualEnabled
+      ? [...PUBLISHING_LANGUAGES]
+      : [defaultLanguage];
 
     const templateDirective =
       body?.channelTemplate && typeof body.channelTemplate === 'object'
@@ -2609,12 +2618,19 @@ Tugasmu menjalankan Tahap 1 (Rencana Cerita/Riset), Tahap 2 (Jalan Cerita & Nask
 ${serverBiblePolicy.policyBlock}
 
 ATURAN PENTING:
-1. Bahasa narasi, rencana, dan metadata YouTube HARUS Bahasa Indonesia alami, menyentuh, akurat secara Alkitab Terjemahan Baru, tidak menghakimi, dan tidak mengarang ayat Alkitab.
+1. Bahasa naskah, narasi audio, rencana, dan isi adegan tetap Bahasa Indonesia alami, menyentuh, akurat secara Alkitab Terjemahan Baru, tidak menghakimi, dan tidak mengarang ayat Alkitab.
 2. ${channelSpecificDirective}
 3. Jumlah adegan HARUS tepat ${input.sceneCount} adegan dengan total durasi ${input.durationSeconds} detik (${Math.round(
       input.durationSeconds / input.sceneCount
     )} detik per adegan).
 4. Target panjang naskah penuh: ${wordBudget.minWords}-${wordBudget.maxWords} kata.
+5. SEO PUBLISHER MULTIBAHASA: bahasa utama metadata video adalah ${defaultLanguage.toUpperCase()}; defaultAudioLanguage WAJIB "id" karena audio narasi pipeline ini masih berbahasa Indonesia. ${multilingualEnabled ? 'Buat seluruh paket id, en, es.' : `Buat hanya paket bahasa ${defaultLanguage}.`}
+   - Terapkan TRANSCREATION, bukan terjemahan kata demi kata. Adaptasikan sudut pandang, rasa ingin tahu, diksi, dan hook agar alami serta berpotensi CTR tinggi untuk audiens lokal setiap bahasa.
+   - Judul tiap bahasa ideal 70–85 karakter, tidak boleh lebih dari 85 karakter, spesifik pada isi video, dan tidak menyesatkan.
+   - Setiap deskripsi wajib memiliki hook pembuka, ringkasan singkat yang benar-benar sesuai naskah, CTA interaksi yang alami (komentar/bagikan/ikuti), lalu 3–5 hashtag relevan dalam bahasa tersebut.
+   - Gunakan idiom dan kata kunci lokal yang wajar. Jangan mencampur bahasa, jangan menambahkan klaim teologis/fakta yang tidak ada dalam naskah.
+   - tags berupa gabungan kata kunci SEO relevan lintas bahasa, tanpa tanda #, tidak duplikat, maksimal 30 tag.
+6. SUBTITLE MULTIBAHASA: subtitleSegments harus berisi satu string pendek untuk setiap adegan, tepat ${input.sceneCount} item per bahasa, urut sesuai scenes, transcreation subtitle yang mudah dibaca HP, mempertahankan makna dan tidak menambah informasi. Jangan sertakan timestamp; Worker akan memakai timestamp adegan yang sama untuk membuat SRT.
 ${templateDirective ? `\nARAHAN TEMPLATE CHANNEL:\n${templateDirective}\n` : ''}
 Kembalikan HANYA JSON valid (tanpa markdown codefence) dengan skema persis berikut:
 {
@@ -2644,16 +2660,29 @@ Kembalikan HANYA JSON valid (tanpa markdown codefence) dengan skema persis berik
     }
   ],
   "youtubeMetadata": {
-    "seoTitle": string,
-    "description": string,
-    "hashtags": string[]
+    "defaultLanguage": "${defaultLanguage}",
+    "defaultAudioLanguage": "id",
+    "tags": string[],
+    "localizations": {
+      "id": { "title": string, "description": string },
+      "en": { "title": string, "description": string },
+      "es": { "title": string, "description": string }
+    },
+    "subtitleSegments": {
+      "id": string[],
+      "en": string[],
+      "es": string[]
+    }
   }
-}`;
+}
+Untuk toggle multibahasa nonaktif, isi hanya localization dan subtitleSegments dengan key bahasa utama ${defaultLanguage}.`;
 
     const userPrompt = `Channel Target: ${channel.name} (${channel.id})
 Alur Channel: ${blueprint.workflowTitle}
 Cakupan Kitab / Seri: ${input.bookScope || blueprint.defaultBookScope}
 Durasi Target: ${input.durationSeconds} detik (${input.sceneCount} adegan)
+Bahasa Utama Metadata: ${defaultLanguage.toUpperCase()}
+Paket Multibahasa ID/EN/ES: ${multilingualEnabled ? 'AKTIF' : 'NONAKTIF'}
 Perintah Pemilik Studio: ${input.command}`;
 
     const executionOrder = resolveLlmExecutionOrder(providerCfg);
