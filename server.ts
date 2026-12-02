@@ -2831,8 +2831,7 @@ Perintah Pemilik Studio: ${input.command}`;
         ? rawLocalizations[language] as Record<string, unknown>
         : {};
       const localeTitle = String(rawLocale.title ?? (language === defaultLanguage ? rawMeta.seoTitle : '')).trim();
-      const localeDescription = String(rawLocale.description ?? (language === defaultLanguage ? rawMeta.description : '')).trim()
-        || `${storyPlan.coreMessage}\n\nReferensi: ${bibleReferences.join(', ') || storyPlan.bookOrScope}`;
+      const localeDescription = String(rawLocale.description ?? (language === defaultLanguage ? rawMeta.description : '')).trim();
       if (!localeTitle || localeTitle.length < 5) {
         throw new Error(`SEO Publisher belum menghasilkan judul yang layak untuk bahasa ${language.toUpperCase()}.`);
       }
@@ -2856,7 +2855,7 @@ Perintah Pemilik Studio: ${input.command}`;
       .map((tag) => tag.replace(/^#/, '').trim()).filter(Boolean)))
       .slice(0, 30).map((tag) => tag.slice(0, 30));
     const hashtags = Array.from(new Set(Object.values(localizations).flatMap((locale) =>
-      (locale?.description.match(/#[\\p{L}\\p{N}_]+/gu) ?? []))))
+      (locale?.description.match(/#[\p{L}\p{N}_]+/gu) ?? []))))
       .slice(0, 12);
     const youtubeMetadata = {
       seoTitle: defaultLocalization.title,
