@@ -29,7 +29,7 @@ interface WorkerUploadResponse {
     videoId?: string;
     videoUrl?: string;
     title?: string;
-    subtitleStatuses?: Record<string, { status?: string; error?: string }>;
+    subtitleStatuses?: Record<string, { status: string; error?: string }>;
     warnings?: string[];
   };
   message?: string;
