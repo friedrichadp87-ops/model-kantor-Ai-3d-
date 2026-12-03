@@ -23,8 +23,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Compile Windows Production Worker
-        run: python -m py_compile worker_edge_tts.py
+      - name: Compile Windows Production Workers
+        run: python -m py_compile worker_edge_tts.py public/assets/aistudio/worker_edb38dc6.py
+      - name: Test multilingual Desktop OAuth Worker
+        run: python -m unittest discover -s public/assets/aistudio -p 'test_multilingual_youtube_worker.py'
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:

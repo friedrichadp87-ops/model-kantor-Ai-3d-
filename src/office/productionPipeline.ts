@@ -1,4 +1,5 @@
 import type { AgentId } from './types';
+import type { DefaultPublishingLanguage, YoutubeLocalizations, YoutubeSubtitleTracks } from './youtubeLocalization';
 import type { GuardianVerdict, ShortsChannelId, ShortsDuration } from './shortsFactory';
 import type { AvSyncCheckReport } from './floor2And3Workflows';
 
@@ -512,6 +513,12 @@ export interface PipelineYoutubeMetadata {
   seoTitle: string;
   description: string;
   hashtags: string[];
+  tags: string[];
+  defaultLanguage: DefaultPublishingLanguage;
+  defaultAudioLanguage: DefaultPublishingLanguage;
+  multilingualEnabled: boolean;
+  localizations: YoutubeLocalizations;
+  subtitles: YoutubeSubtitleTracks;
   madeForKids: boolean;
   targetChannelName: string;
 }

@@ -353,6 +353,8 @@ export interface ChannelTemplateConfig {
   visualStyle: string;
   defaultDuration: ShortsDuration;
   closingCta: string;
+  defaultLanguage: 'id' | 'en';
+  multilingualEnabled: boolean;
   updatedAt: string;
 }
 
@@ -369,6 +371,8 @@ export const DEFAULT_CHANNEL_TEMPLATES: ChannelTemplatesMap = {
       'Stylized 3D animated cinema (warm Pixar-inspired lighting), expressive friendly biblical characters consistent across all 17 ten-second scenes, vibrant natural landscapes, vertical 9:16, no text or watermarks.',
     defaultDuration: 170,
     closingCta: 'Ikuti lanjutan kisah pasal berikutnya dari seri Alkitab 3D bersama keluarga!',
+    defaultLanguage: 'id',
+    multilingualEnabled: true,
     updatedAt: 'default',
   },
   'daily-faith-inspiration': {
@@ -379,6 +383,8 @@ export const DEFAULT_CHANNEL_TEMPLATES: ChannelTemplatesMap = {
       'Peaceful atmospheric background animation matching the devotional message (golden sunrise over misty hills, gentle flowing river, warm sunlight through olive trees, tranquil evening sky), smooth contemplative motion, no embedded text or watermarks.',
     defaultDuration: 170,
     closingCta: 'Kiranya firman Tuhan hari ini menguatkan dan memberkati langkah hidupmu. Amin.',
+    defaultLanguage: 'id',
+    multilingualEnabled: true,
     updatedAt: 'default',
   },
   'bible-facts-mysteries': {
@@ -389,6 +395,8 @@ export const DEFAULT_CHANNEL_TEMPLATES: ChannelTemplatesMap = {
       'Documentary-grade historical reconstruction closely resembling real archaeological artifacts, ancient stone inscriptions, Hebrew & Greek parchment scrolls, Middle East ruins, warm cinematic lighting, vertical 9:16, no text or watermarks.',
     defaultDuration: 170,
     closingCta: 'Fakta arkeologi atau kata asli Alkitab apa lagi yang ingin kita telusuri berikutnya?',
+    defaultLanguage: 'id',
+    multilingualEnabled: true,
     updatedAt: 'default',
   },
 };
@@ -430,6 +438,8 @@ export function validateChannelTemplate(
       visualStyle,
       defaultDuration: dur as ShortsDuration,
       closingCta,
+      defaultLanguage: input.defaultLanguage === 'en' ? 'en' : 'id',
+      multilingualEnabled: input.multilingualEnabled !== false,
       updatedAt: input.updatedAt ?? new Date().toISOString(),
     },
   };

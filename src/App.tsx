@@ -1296,7 +1296,7 @@ export default function App() {
       stageId: ev.stageId,
       stageTitle: ev.stageTitle,
       input: ev.phase === 'start' ? ev.detail ?? ev.stageTitle : '',
-      output: ev.phase === 'done' ? ev.detail ?? '' : '',
+      output: ev.phase === 'done' || ev.phase === 'warning' ? ev.detail ?? '' : '',
       error: ev.phase === 'error' ? ev.detail ?? 'Tahap pipeline gagal.' : '',
       detail: ev.detail ?? '',
     });
@@ -1316,6 +1316,15 @@ export default function App() {
         appendActivityLog(prev, [
           createStudioActivityEntry(
             `[L${floorId}] Orkestrator · ${identity.name} menyelesaikan "${ev.stageTitle}"${ev.detail ? ` — ${ev.detail}` : ''}`
+          ),
+        ])
+      );
+    } else if (ev.phase === 'warning') {
+      viewportRef.current?.finishAgentTask(floorId, ev.agentId, taskId, true);
+      setActivityLog((prev) =>
+        appendActivityLog(prev, [
+          createStudioActivityEntry(
+            `[L${floorId}] Orkestrator · Catatan nonfatal dari ${identity.name} pada "${ev.stageTitle}"${ev.detail ? `: ${ev.detail}` : ''}`
           ),
         ])
       );

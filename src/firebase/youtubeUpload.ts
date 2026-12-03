@@ -1,6 +1,7 @@
 import type { ShortsChannelId } from '../office/shortsFactory';
 import { auth } from './client';
 import type { PipelineYoutubeMetadata } from '../office/productionPipeline';
+import { validateSrtContent } from '../office/youtubeLocalization';
 
 export interface YoutubeUploadOptions {
   channelId: ShortsChannelId;
@@ -8,6 +9,8 @@ export interface YoutubeUploadOptions {
   metadata: PipelineYoutubeMetadata;
   privacyStatus: 'private' | 'unlisted' | 'public';
   runId: string;
+  workerBaseUrl: string;
+  automatic: boolean;
   onProgress?: (percent: number) => void;
 }
 
@@ -15,83 +18,127 @@ export interface YoutubeUploadResult {
   videoId: string;
   videoUrl: string;
   title: string;
+  subtitleStatuses: Record<string, { status: string; error?: string }>;
+  warnings: string[];
   historyWarning?: string;
 }
 
+interface WorkerUploadResponse {
+  status?: string;
+  upload?: {
+    videoId?: string;
+    videoUrl?: string;
+    title?: string;
+    subtitleStatuses?: Record<string, { status: string; error?: string }>;
+    warnings?: string[];
+  };
+  message?: string;
+  warnings?: string[];
+}
+
+async function readWorkerJson(response: Response): Promise<WorkerUploadResponse> {
+  return response.json().catch(() => ({})) as Promise<WorkerUploadResponse>;
+}
+
 export async function uploadVideoToYoutube(options: YoutubeUploadOptions): Promise<YoutubeUploadResult> {
+  const languages = options.metadata.multilingualEnabled ? ['id', 'en', 'es'] as const : [options.metadata.defaultLanguage];
+  for (const language of languages) {
+    const localized = options.metadata.localizations[language];
+    if (!localized?.title?.trim() || !localized.description?.trim()) {
+      throw new Error(`Judul dan deskripsi ${language.toUpperCase()} wajib diisi sebelum upload.`);
+    }
+    const srt = options.metadata.subtitles[language] ?? '';
+    const validation = validateSrtContent(srt);
+    if (!validation.valid) throw new Error(`Subtitle ${language.toUpperCase()} tidak valid: ${validation.error}`);
+  }
   const videoBlob = await (await fetch(options.videoDataUrl)).blob();
   if (!videoBlob.size || !videoBlob.type.startsWith('video/')) {
     throw new Error('File video final tidak valid atau kosong.');
   }
-  if (videoBlob.size > 256 * 1024 * 1024 * 1024) {
-    throw new Error('Ukuran video melebihi batas YouTube 256 GB.');
+  if (videoBlob.size > 2 * 1024 * 1024 * 1024) {
+    throw new Error('Ukuran video melebihi batas transfer Windows Production Worker 2 GB.');
   }
+
   const user = auth.currentUser;
   if (!user) throw new Error('Sesi Kantor AI berakhir. Masuk kembali sebelum upload YouTube.');
   const firebaseToken = await user.getIdToken();
-  const authHeaders = {
-    'Content-Type': 'application/json',
-    Authorization: 'Bearer ' + firebaseToken,
-  };
-  const tokenResponse = await fetch('/api/youtube/access-token', {
-    method: 'POST',
-    headers: authHeaders,
-    body: JSON.stringify({ channelId: options.channelId }),
-  });
-  const tokenData = await tokenResponse.json() as { accessToken?: string; error?: string };
-  if (!tokenResponse.ok || !tokenData.accessToken) throw new Error(tokenData.error || 'Token upload YouTube tidak tersedia.');
-
-  const title = options.metadata.seoTitle.trim().slice(0, 100);
-  const hashtags = options.metadata.hashtags.map((tag) => tag.startsWith('#') ? tag : `#${tag}`);
-  const description = [options.metadata.description.trim(), '', hashtags.join(' ')].filter(Boolean).join('\n').slice(0, 5000);
-  if (!title) throw new Error('Agen SEO belum menghasilkan judul video.');
-  const metadata = {
-    snippet: {
-      title,
-      description,
-      tags: hashtags.map((tag) => tag.replace(/^#/, '').replace(/[^\p{L}\p{N}_-]/gu, '')).filter(Boolean).slice(0, 30),
-      categoryId: '27',
-    },
-    status: {
-      privacyStatus: options.privacyStatus,
-      selfDeclaredMadeForKids: options.metadata.madeForKids,
-    },
-  };
-  const sessionResponse = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${tokenData.accessToken}`,
-      'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Length': String(videoBlob.size),
-      'X-Upload-Content-Type': videoBlob.type || 'video/mp4',
-    },
-    body: JSON.stringify(metadata),
-  });
-  if (!sessionResponse.ok) {
-    const error = await sessionResponse.text();
-    throw new Error(`YouTube menolak pembuatan sesi upload (HTTP ${sessionResponse.status}): ${error.slice(0, 500)}`);
+  const workerBase = options.workerBaseUrl.trim().replace(/\/+$/, '');
+  if (!workerBase) {
+    throw new Error('Alamat Windows Production Worker belum diatur. Masukkan URL Worker pada Pengaturan Provider / Edge-TTS.');
   }
-  const uploadUrl = sessionResponse.headers.get('Location');
-  if (!uploadUrl) throw new Error('YouTube tidak mengembalikan alamat sesi upload resumable.');
-  const uploadResponse = await fetch(uploadUrl, {
-    method: 'PUT',
-    headers: {
-      Authorization: `Bearer ${tokenData.accessToken}`,
-      'Content-Type': videoBlob.type || 'video/mp4',
-    },
+  let parsedWorkerUrl: URL;
+  try {
+    parsedWorkerUrl = new URL(workerBase);
+  } catch {
+    throw new Error('Alamat Windows Production Worker tidak valid.');
+  }
+  if (parsedWorkerUrl.protocol !== 'https:' && parsedWorkerUrl.hostname !== 'localhost' && parsedWorkerUrl.hostname !== '127.0.0.1') {
+    throw new Error('Koneksi Windows Production Worker jarak jauh harus menggunakan HTTPS.');
+  }
+
+  const authHeaders = { Authorization: 'Bearer ' + firebaseToken };
+  options.onProgress?.(5);
+  const stageResponse = await fetch(workerBase + '/api/youtube/upload/file', {
+    method: 'POST',
+    mode: 'cors',
+    headers: { ...authHeaders, 'Content-Type': videoBlob.type || 'video/mp4' },
     body: videoBlob,
   });
-  const result = await uploadResponse.json() as { id?: string; error?: { message?: string } };
-  if (!uploadResponse.ok || !result.id) {
-    throw new Error(result.error?.message || `Upload video YouTube gagal (HTTP ${uploadResponse.status}).`);
+  const stageData = await readWorkerJson(stageResponse);
+  const videoPath = typeof (stageData as { videoPath?: unknown }).videoPath === 'string'
+    ? String((stageData as { videoPath: string }).videoPath)
+    : '';
+  if (!stageResponse.ok || !videoPath) {
+    throw new Error(stageData.message || 'Windows Worker tidak berhasil menerima file MP4.');
   }
-  const videoUrl = `https://www.youtube.com/watch?v=${result.id}`;
+
+  options.onProgress?.(55);
+  const uploadPayload = {
+    channelId: options.channelId,
+    videoPath,
+    privacyStatus: options.privacyStatus,
+    defaultLanguage: options.metadata.defaultLanguage,
+    defaultAudioLanguage: options.metadata.defaultAudioLanguage,
+    tags: options.metadata.tags,
+    localizations: options.metadata.localizations,
+    subtitles: options.metadata.subtitles,
+    madeForKids: options.metadata.madeForKids,
+    runId: options.runId,
+    automatic: options.automatic,
+  };
+  const uploadResponse = await fetch(workerBase + '/api/youtube/upload', {
+    method: 'POST',
+    mode: 'cors',
+    headers: { ...authHeaders, 'Content-Type': 'application/json' },
+    body: JSON.stringify(uploadPayload),
+  });
+  const uploadData = await readWorkerJson(uploadResponse);
+  const upload = uploadData.upload;
+  if (!uploadResponse.ok || uploadData.status !== 'uploaded' || !upload?.videoId) {
+    throw new Error(uploadData.message || 'Windows Worker gagal mengunggah video ke YouTube.');
+  }
+
+  options.onProgress?.(90);
+  const title = String(upload.title || options.metadata.seoTitle).slice(0, 100);
+  const videoUrl = String(upload.videoUrl || `https://www.youtube.com/watch?v=${upload.videoId}`);
+  const subtitleStatuses = upload.subtitleStatuses || {};
+  const warnings = Array.isArray(upload.warnings) ? upload.warnings.map(String) : [];
   const historyResponse = await fetch('/api/youtube/uploads/record', {
     method: 'POST',
-    headers: authHeaders,
+    headers: { ...authHeaders, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      channelId: options.channelId, videoId: result.id, title,
-      description, privacyStatus: options.privacyStatus, status: 'uploaded', runId: options.runId,
+      channelId: options.channelId,
+      videoId: upload.videoId,
+      title,
+      description: options.metadata.localizations[options.metadata.defaultLanguage]?.description || options.metadata.description,
+      privacyStatus: options.privacyStatus,
+      status: warnings.length ? 'uploaded_with_warnings' : 'uploaded',
+      runId: options.runId,
+      localizations: options.metadata.localizations,
+      defaultLanguage: options.metadata.defaultLanguage,
+      defaultAudioLanguage: options.metadata.defaultAudioLanguage,
+      subtitleStatuses,
+      warnings,
     }),
   });
   let historyWarning: string | undefined;
@@ -100,5 +147,12 @@ export async function uploadVideoToYoutube(options: YoutubeUploadOptions): Promi
     historyWarning = 'Video sudah terunggah, tetapi riwayat Firestore gagal disimpan: ' + (historyError.error || historyResponse.statusText);
   }
   options.onProgress?.(100);
-  return { videoId: result.id, videoUrl, title, historyWarning };
+  return {
+    videoId: upload.videoId,
+    videoUrl,
+    title,
+    subtitleStatuses,
+    warnings,
+    historyWarning,
+  };
 }

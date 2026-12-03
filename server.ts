@@ -26,6 +26,7 @@ import {
   type ShortsDuration,
 } from './src/office/shortsFactory.ts';
 import { getSpecialistById } from './src/office/agentRoster.ts';
+import { buildLocalizedSrt, PUBLISHING_LANGUAGES, type DefaultPublishingLanguage, type PublishingLanguage } from './src/office/youtubeLocalization.ts';
 import {
   mergeProviderConfig,
   normalizeOllamaBaseUrl,
@@ -715,12 +716,37 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
       const body = req.body as {
         channelId?: unknown; videoId?: unknown; title?: unknown; description?: unknown;
         privacyStatus?: unknown; status?: unknown; error?: unknown; runId?: unknown;
+        localizations?: unknown; defaultLanguage?: unknown; defaultAudioLanguage?: unknown;
+        subtitleStatuses?: unknown; warnings?: unknown;
       } | undefined;
       if (!isYoutubeChannelId(body?.channelId) || typeof body?.videoId !== 'string' || !/^[\w-]{6,32}$/.test(body.videoId)) {
         res.status(400).json({ error: 'Data riwayat upload YouTube tidak valid.' });
         return;
       }
       const recordId = body.videoId;
+      const allowedLanguages = ['id', 'en', 'es'] as const;
+      const rawLocalizations = body.localizations && typeof body.localizations === 'object' && !Array.isArray(body.localizations)
+        ? body.localizations as Record<string, unknown>
+        : {};
+      const localizations = Object.fromEntries(allowedLanguages.flatMap((language) => {
+        const locale = rawLocalizations[language];
+        if (!locale || typeof locale !== 'object' || Array.isArray(locale)) return [];
+        const item = locale as Record<string, unknown>;
+        return [[language, { title: String(item.title ?? '').slice(0, 100), description: String(item.description ?? '').slice(0, 5000) }]];
+      }));
+      const rawSubtitleStatuses = body.subtitleStatuses && typeof body.subtitleStatuses === 'object' && !Array.isArray(body.subtitleStatuses)
+        ? body.subtitleStatuses as Record<string, unknown>
+        : {};
+      const subtitleStatuses = Object.fromEntries(allowedLanguages.flatMap((language) => {
+        const status = rawSubtitleStatuses[language];
+        if (!status || typeof status !== 'object' || Array.isArray(status)) return [];
+        const item = status as Record<string, unknown>;
+        return [[language, {
+          status: String(item.status ?? 'warning').slice(0, 24),
+          error: String(item.error ?? '').slice(0, 600),
+        }]];
+      }));
+      const warnings = Array.isArray(body.warnings) ? body.warnings.map((item) => String(item).slice(0, 700)).slice(0, 6) : [];
       const record = {
         ownerUid: uid,
         channelId: body.channelId,
@@ -731,6 +757,11 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
         status: String(body.status ?? 'uploaded').slice(0, 40),
         error: String(body.error ?? '').slice(0, 1000),
         runId: String(body.runId ?? '').slice(0, 140),
+        defaultLanguage: body.defaultLanguage === 'en' ? 'en' : 'id',
+        defaultAudioLanguage: body.defaultAudioLanguage === 'en' ? 'en' : 'id',
+        localizations,
+        subtitleStatuses,
+        warnings,
         createdAt: new Date().toISOString(),
         videoUrl: `https://www.youtube.com/watch?v=${recordId}`,
       };
@@ -2571,6 +2602,14 @@ Kembalikan HANYA JSON valid (tanpa markdown codefence):
     const blueprint = getChannelWorkflowBlueprint(input.channelId);
     const wordBudget = computeScriptWordBudget(input.durationSeconds);
     const providerCfg = mergeProviderConfig(body?.providerConfig);
+    const channelSettings = body?.channelTemplate && typeof body.channelTemplate === 'object'
+      ? body.channelTemplate
+      : {};
+    const defaultLanguage: DefaultPublishingLanguage = channelSettings.defaultLanguage === 'en' ? 'en' : 'id';
+    const multilingualEnabled = channelSettings.multilingualEnabled !== false;
+    const seoLanguages: PublishingLanguage[] = multilingualEnabled
+      ? [...PUBLISHING_LANGUAGES]
+      : [defaultLanguage];
 
     const templateDirective =
       body?.channelTemplate && typeof body.channelTemplate === 'object'
@@ -2609,12 +2648,20 @@ Tugasmu menjalankan Tahap 1 (Rencana Cerita/Riset), Tahap 2 (Jalan Cerita & Nask
 ${serverBiblePolicy.policyBlock}
 
 ATURAN PENTING:
-1. Bahasa narasi, rencana, dan metadata YouTube HARUS Bahasa Indonesia alami, menyentuh, akurat secara Alkitab Terjemahan Baru, tidak menghakimi, dan tidak mengarang ayat Alkitab.
+1. Bahasa naskah, narasi audio, rencana, dan isi adegan tetap Bahasa Indonesia alami, menyentuh, akurat secara Alkitab Terjemahan Baru, tidak menghakimi, dan tidak mengarang ayat Alkitab.
 2. ${channelSpecificDirective}
 3. Jumlah adegan HARUS tepat ${input.sceneCount} adegan dengan total durasi ${input.durationSeconds} detik (${Math.round(
       input.durationSeconds / input.sceneCount
     )} detik per adegan).
 4. Target panjang naskah penuh: ${wordBudget.minWords}-${wordBudget.maxWords} kata.
+5. SEO PUBLISHER MULTIBAHASA: bahasa utama metadata video adalah ${defaultLanguage.toUpperCase()}; defaultAudioLanguage WAJIB "id" karena audio narasi pipeline ini masih berbahasa Indonesia. ${multilingualEnabled ? 'Buat seluruh paket id, en, es.' : `Buat hanya paket bahasa ${defaultLanguage}.`}
+   - Terapkan TRANSCREATION, bukan terjemahan kata demi kata. Adaptasikan sudut pandang, rasa ingin tahu, diksi, dan hook agar alami serta berpotensi CTR tinggi untuk audiens lokal setiap bahasa.
+   - Judul tiap bahasa ideal 70–85 karakter, tidak boleh lebih dari 85 karakter, spesifik pada isi video, dan tidak menyesatkan.
+   - Setiap subtitleSegments untuk satu adegan wajib ringkas, maksimal 84 karakter termasuk spasi, agar menjadi satu cue dua baris pendek dan timestamp ID/EN/ES identik.
+   - Setiap deskripsi wajib memiliki hook pembuka, ringkasan singkat yang benar-benar sesuai naskah, CTA interaksi yang alami (komentar/bagikan/ikuti), lalu 3–5 hashtag relevan dalam bahasa tersebut.
+   - Gunakan idiom dan kata kunci lokal yang wajar. Jangan mencampur bahasa, jangan menambahkan klaim teologis/fakta yang tidak ada dalam naskah.
+   - tags berupa gabungan kata kunci SEO relevan lintas bahasa, tanpa tanda #, tidak duplikat, maksimal 30 tag.
+6. SUBTITLE MULTIBAHASA: subtitleSegments harus berisi satu string pendek untuk setiap adegan, tepat ${input.sceneCount} item per bahasa, urut sesuai scenes, transcreation subtitle yang mudah dibaca HP, mempertahankan makna dan tidak menambah informasi. Jangan sertakan timestamp; Worker akan memakai timestamp adegan yang sama untuk membuat SRT.
 ${templateDirective ? `\nARAHAN TEMPLATE CHANNEL:\n${templateDirective}\n` : ''}
 Kembalikan HANYA JSON valid (tanpa markdown codefence) dengan skema persis berikut:
 {
@@ -2644,16 +2691,29 @@ Kembalikan HANYA JSON valid (tanpa markdown codefence) dengan skema persis berik
     }
   ],
   "youtubeMetadata": {
-    "seoTitle": string,
-    "description": string,
-    "hashtags": string[]
+    "defaultLanguage": "${defaultLanguage}",
+    "defaultAudioLanguage": "id",
+    "tags": string[],
+    "localizations": {
+      "id": { "title": string, "description": string },
+      "en": { "title": string, "description": string },
+      "es": { "title": string, "description": string }
+    },
+    "subtitleSegments": {
+      "id": string[],
+      "en": string[],
+      "es": string[]
+    }
   }
-}`;
+}
+Untuk toggle multibahasa nonaktif, isi hanya localization dan subtitleSegments dengan key bahasa utama ${defaultLanguage}.`;
 
     const userPrompt = `Channel Target: ${channel.name} (${channel.id})
 Alur Channel: ${blueprint.workflowTitle}
 Cakupan Kitab / Seri: ${input.bookScope || blueprint.defaultBookScope}
 Durasi Target: ${input.durationSeconds} detik (${input.sceneCount} adegan)
+Bahasa Utama Metadata: ${defaultLanguage.toUpperCase()}
+Paket Multibahasa ID/EN/ES: ${multilingualEnabled ? 'AKTIF' : 'NONAKTIF'}
 Perintah Pemilik Studio: ${input.command}`;
 
     const executionOrder = resolveLlmExecutionOrder(providerCfg);
@@ -2759,15 +2819,66 @@ Perintah Pemilik Studio: ${input.command}`;
       estimatedWordCount: fullScript.split(/\s+/).filter(Boolean).length,
     };
 
+    const rawLocalizations = rawMeta.localizations && typeof rawMeta.localizations === 'object'
+      ? rawMeta.localizations as Record<string, unknown>
+      : {};
+    const rawSubtitleSegments = rawMeta.subtitleSegments && typeof rawMeta.subtitleSegments === 'object'
+      ? rawMeta.subtitleSegments as Record<string, unknown>
+      : {};
+    const localizations: Partial<Record<PublishingLanguage, { title: string; description: string }>> = {};
+    const subtitleInputs: Partial<Record<PublishingLanguage, string[]>> = {};
+    for (const language of seoLanguages) {
+      const rawLocale = rawLocalizations[language] && typeof rawLocalizations[language] === 'object'
+        ? rawLocalizations[language] as Record<string, unknown>
+        : {};
+      const localeTitle = String(rawLocale.title ?? (language === defaultLanguage ? rawMeta.seoTitle : '')).trim();
+      const localeDescription = String(rawLocale.description ?? (language === defaultLanguage ? rawMeta.description : '')).trim();
+      if (!localeTitle || localeTitle.length < 5) {
+        throw new Error(`SEO Publisher belum menghasilkan judul yang layak untuk bahasa ${language.toUpperCase()}.`);
+      }
+      if (!localeDescription) throw new Error(`SEO Publisher belum menghasilkan deskripsi ${language.toUpperCase()}.`);
+      const localeHashtags = localeDescription.match(/#[\p{L}\p{N}_]+/gu) ?? [];
+      if (localeHashtags.length < 3 || localeHashtags.length > 5) {
+        throw new Error(`Deskripsi ${language.toUpperCase()} harus memuat 3–5 hashtag yang sesuai bahasanya.`);
+      }
+      localizations[language] = { title: localeTitle.slice(0, 85), description: localeDescription.slice(0, 5000) };
+      const rawSegments = rawSubtitleSegments[language];
+      if (!Array.isArray(rawSegments) || rawSegments.length !== scenes.length) {
+        throw new Error(`SEO Publisher harus menghasilkan tepat ${scenes.length} segmen subtitle untuk ${language.toUpperCase()}.`);
+      }
+      const segments = rawSegments.map((item) => String(item ?? '').trim());
+      if (segments.some((item) => !item)) throw new Error(`Ada segmen subtitle kosong pada bahasa ${language.toUpperCase()}.`);
+      if (segments.some((item) => item.length > 84)) {
+        throw new Error(`Setiap segmen subtitle ${language.toUpperCase()} maksimal 84 karakter agar timestamp setiap bahasa dapat seragam.`);
+      }
+      subtitleInputs[language] = segments;
+    }
+    const defaultLocalization = localizations[defaultLanguage];
+    if (!defaultLocalization) throw new Error('SEO Publisher tidak menghasilkan localization sesuai bahasa utama channel.');
+    const subtitleTracks = buildLocalizedSrt(scenes, subtitleInputs);
+    for (const language of seoLanguages) {
+      if (!subtitleTracks[language]) throw new Error(`Generator SRT gagal membuat trek bahasa ${language.toUpperCase()}.`);
+    }
+    const tagCandidates = normalizeStringArray(rawMeta.tags).length
+      ? normalizeStringArray(rawMeta.tags)
+      : normalizeStringArray(rawMeta.hashtags);
+    const tags = Array.from(new Set(tagCandidates
+      .map((tag) => tag.replace(/^#/, '').trim()).filter(Boolean)))
+      .slice(0, 30).map((tag) => tag.slice(0, 30));
+    const hashtags = Array.from(new Set(Object.values(localizations).flatMap((locale) =>
+      (locale?.description.match(/#[\p{L}\p{N}_]+/gu) ?? []))))
+      .slice(0, 12);
     const youtubeMetadata = {
-      seoTitle: String(rawMeta.seoTitle ?? storyPlan.episodeTitle).trim().slice(0, 100),
-      description:
-        String(rawMeta.description ?? '').trim() ||
-        `${storyPlan.coreMessage}\n\nReferensi: ${bibleReferences.join(', ') || storyPlan.bookOrScope}`,
-      hashtags:
-        normalizeStringArray(rawMeta.hashtags).length > 0
-          ? normalizeStringArray(rawMeta.hashtags).slice(0, 8)
-          : ['#Shorts', '#Alkitab', '#ImanKristen'],
+      seoTitle: defaultLocalization.title,
+      description: defaultLocalization.description,
+      hashtags: hashtags.length ? hashtags : normalizeStringArray(rawMeta.hashtags).slice(0, 8),
+      tags,
+      defaultLanguage,
+      // Audio narasi produksi saat ini dibuat dalam Bahasa Indonesia.
+      defaultAudioLanguage: 'id' as const,
+      multilingualEnabled,
+      localizations,
+      subtitles: subtitleTracks,
       madeForKids: channel.madeForKids,
       targetChannelName: channel.name,
     };
