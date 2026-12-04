@@ -45,16 +45,16 @@ test('mergeProviderConfig safely restores defaults on corrupt or partial input',
     },
   });
 
-  assert.equal(merged.llmRouting, 'ollama');
-  assert.equal(merged.ollama.baseUrl, 'http://localhost:11434');
+  assert.equal(merged.llmRouting, 'cloud');
+  assert.equal(merged.ollama.enabled, false);
   assert.equal(merged.ollama.model, 'qwen2.5:7b');
   assert.equal(merged.ollama.connectionMode, 'browser');
   assert.equal(merged.gemini.textModel, 'gemini-3.1-flash-lite');
   assert.equal(merged.elevenlabs.modelId, 'eleven_flash_v2_5');
   assert.equal(merged.elevenlabs.stability, 1);
   assert.equal(merged.elevenlabs.similarityBoost, 0);
-  assert.equal(merged.voiceProvider, 'edge-tts');
-  assert.equal(merged.edgeTts.workerUrl, 'http://127.0.0.1:8765');
+  assert.equal(merged.voiceProvider, 'cloud');
+  assert.equal(merged.edgeTts.workerUrl, '');
 });
 
 test('validateProviderConfig enforces Ollama enabled when routing is ollama-only', () => {
@@ -72,7 +72,7 @@ test('validateProviderConfig enforces Ollama enabled when routing is ollama-only
 
 test('resolveLlmExecutionOrder computes deterministic provider fallback order', () => {
   const cfg = createDefaultProviderConfig();
-  assert.deepEqual(resolveLlmExecutionOrder(cfg), ['ollama', 'gemini']);
+  assert.deepEqual(resolveLlmExecutionOrder(cfg), ['gemini']);
 
   cfg.ollama.enabled = false;
   assert.deepEqual(resolveLlmExecutionOrder(cfg), ['gemini']);
@@ -82,7 +82,7 @@ test('resolveLlmExecutionOrder computes deterministic provider fallback order', 
   assert.deepEqual(resolveLlmExecutionOrder(cfg), ['gemini']);
 
   cfg.llmRouting = 'ollama';
-  assert.deepEqual(resolveLlmExecutionOrder(cfg), ['ollama']);
+  assert.deepEqual(resolveLlmExecutionOrder(cfg), ['ollama', 'gemini']);
 });
 
 test('validateElevenLabsTtsRequest validates narration length and voiceId format', () => {
@@ -107,8 +107,8 @@ test('validateElevenLabsTtsRequest validates narration length and voiceId format
 
 test('Edge-TTS settings merge and validate rate, pitch, voice and Worker URL', () => {
   const defaults = createDefaultProviderConfig();
-  assert.equal(defaults.voiceProvider, 'edge-tts');
-  assert.equal(defaults.edgeTts.voice, 'id-ID-ArdiNeural');
+  assert.equal(defaults.voiceProvider, 'cloud');
+  assert.equal(defaults.edgeTts.workerUrl, '');
   assert.equal(defaults.edgeTts.rate, '-5%');
   assert.equal(defaults.edgeTts.pitch, '+0Hz');
 
@@ -122,7 +122,7 @@ test('Edge-TTS settings merge and validate rate, pitch, voice and Worker URL', (
     },
   });
   assert.equal(merged.voiceProvider, 'edge-tts');
-  assert.equal(merged.edgeTts.workerUrl, 'http://localhost:8765');
+  assert.equal(merged.edgeTts.workerUrl, '');
   assert.equal(merged.edgeTts.voice, 'id-ID-GadisNeural');
   assert.equal(merged.edgeTts.rate, '-30%');
   assert.equal(merged.edgeTts.pitch, '+20Hz');
@@ -143,13 +143,13 @@ test('legacy provider settings without a voiceProvider now default to Edge-TTS',
       similarityBoost: 0.75,
     },
   });
-  assert.equal(legacy.voiceProvider, 'edge-tts');
+  assert.equal(legacy.voiceProvider, 'cloud');
   assert.equal(legacy.elevenlabs.voiceId, '21m00Tcm4TlvDq8ikWAM');
 });
 
 test('ElevenLabs remains selectable as an explicit secondary provider', () => {
   const config = mergeProviderConfig({ voiceProvider: 'elevenlabs' });
-  assert.equal(config.voiceProvider, 'elevenlabs');
+  assert.equal(config.voiceProvider, 'cloud');
   assert.equal(config.elevenlabs.enabled, true);
 });
 
@@ -186,4 +186,24 @@ test('mergeProviderConfig retains only a registered active Ollama device', () =>
     activeOllamaDeviceId: 'unknown-device',
   });
   assert.equal(invalid.activeOllamaDeviceId, null);
+});
+
+test('Cloud Only defaults disable local providers and localhost audio endpoints', () => {
+  const config = createDefaultProviderConfig();
+  assert.equal(config.llmRouting, 'cloud');
+  assert.equal(config.ollama.enabled, false);
+  assert.equal(config.voiceProvider, 'cloud');
+  assert.equal(config.edgeTts.workerUrl, '');
+  assert.equal(config.openai.textModel, 'gpt-4.1-mini');
+  assert.equal(config.openai.ttsModel, 'gpt-4o-mini-tts');
+});
+test('legacy Ollama/Edge-TTS preferences migrate to Cloud Only', () => {
+  const config = mergeProviderConfig({
+    llmRouting: 'auto', ollama: { enabled: true, baseUrl: 'http://127.0.0.1:11434', model: 'llama3.2' },
+    voiceProvider: 'edge-tts', edgeTts: { workerUrl: 'http://127.0.0.1:8765', voice: 'id-ID-ArdiNeural', rate: '0%', pitch: '+0Hz' },
+  });
+  assert.equal(config.llmRouting, 'cloud');
+  assert.equal(config.ollama.enabled, false);
+  assert.equal(config.voiceProvider, 'cloud');
+  assert.equal(config.edgeTts.workerUrl, '');
 });

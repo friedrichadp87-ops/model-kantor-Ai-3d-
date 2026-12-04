@@ -238,7 +238,7 @@ export function sanitizeWorkspaceSettingsPayload(
       llmRouting: providerConfig.llmRouting,
       voiceProvider: providerConfig.voiceProvider,
       edgeTts: {
-        workerUrl: clampString(providerConfig.edgeTts.workerUrl, 512),
+        workerUrl: '',
         voice: providerConfig.edgeTts.voice,
         rate: clampString(providerConfig.edgeTts.rate, 8),
         pitch: clampString(providerConfig.edgeTts.pitch, 8),
@@ -259,6 +259,10 @@ export function sanitizeWorkspaceSettingsPayload(
         : null,
       gemini: {
         textModel: providerConfig.gemini.textModel,
+      },
+      openai: {
+        textModel: clampString(providerConfig.openai.textModel, 80),
+        ttsModel: clampString(providerConfig.openai.ttsModel, 80),
       },
       elevenlabs: {
         enabled: Boolean(providerConfig.elevenlabs.enabled),
