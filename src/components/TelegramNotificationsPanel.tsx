@@ -1,26 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Bell, CheckCircle2, Eye, EyeOff, Loader2, Save, Send, ShieldCheck, ToggleLeft, ToggleRight } from 'lucide-react';
+import {
+  AlertCircle,
+  Bell,
+  CheckCircle2,
+  Loader2,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  ToggleLeft,
+  ToggleRight,
+} from 'lucide-react';
 import { auth } from '../firebase/client';
 import { TELEGRAM_NOTIFICATIONS_STORAGE_KEY } from '../office/telegramNotifications';
 import type { LightingPreset } from '../office/types';
 
-interface SecretItemStatus {
-  configured: boolean;
-  source: 'app' | 'environment' | 'missing';
-}
-interface TelegramStatusResponse {
-  storageReady?: boolean;
-  secrets?: {
-    TELEGRAM_BOT_TOKEN?: SecretItemStatus;
-    TELEGRAM_CHAT_ID?: SecretItemStatus;
-  };
-  ok?: boolean;
-  error?: string;
-}
-interface ApiResult {
-  ok?: boolean;
-  error?: string;
-  secrets?: TelegramStatusResponse['secrets'];
+interface TelegramEnvironmentStatus {
+  source?: string;
+  botTokenConfigured?: boolean;
+  chatIdConfigured?: boolean;
+  webhookConfigured?: boolean;
+  geminiConfigured?: boolean;
+  firestoreAdminConfigured?: boolean;
 }
 
 async function telegramApiRequest(path: string, init: RequestInit = {}): Promise<Response> {
@@ -38,80 +38,49 @@ async function telegramApiRequest(path: string, init: RequestInit = {}): Promise
 }
 
 export function TelegramNotificationsPanel({ lighting }: { lighting: LightingPreset }) {
-  const [botToken, setBotToken] = useState('');
-  const [chatId, setChatId] = useState('');
-  const [showToken, setShowToken] = useState(false);
   const [enabled, setEnabled] = useState(() => {
-    try { return window.localStorage.getItem(TELEGRAM_NOTIFICATIONS_STORAGE_KEY) === 'true'; }
-    catch { return false; }
+    try {
+      return window.localStorage.getItem(TELEGRAM_NOTIFICATIONS_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
   });
-  const [status, setStatus] = useState<TelegramStatusResponse | null>(null);
+  const [status, setStatus] = useState<TelegramEnvironmentStatus | null>(null);
+  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   const isDark = lighting === 'malam';
   const panel = isDark ? 'border-slate-700 bg-[#0f1c31]/85' : 'border-slate-200 bg-white';
-  const input = isDark
-    ? 'border-slate-700 bg-[#0e1a2e] text-slate-100 placeholder:text-slate-500'
-    : 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-400';
   const muted = isDark ? 'text-slate-400' : 'text-slate-600';
-  const botConfigured = status?.secrets?.TELEGRAM_BOT_TOKEN?.configured === true;
-  const chatConfigured = status?.secrets?.TELEGRAM_CHAT_ID?.configured === true;
-  const ready = botConfigured && chatConfigured;
+  const ready = Boolean(status?.botTokenConfigured && status?.chatIdConfigured);
 
   const refreshStatus = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      const response = await telegramApiRequest('/api/providers/secrets/status');
-      const data = await response.json() as TelegramStatusResponse;
-      if (!response.ok) throw new Error(data.error || 'Gagal membaca status pengaturan Telegram.');
+      const response = await telegramApiRequest('/api/telegram/status');
+      const data = await response.json() as TelegramEnvironmentStatus & { error?: string };
+      if (!response.ok) throw new Error(data.error || 'Gagal membaca status Telegram.');
       setStatus(data);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Tidak dapat membaca status Telegram.');
+    } finally {
+      setLoading(false);
     }
   }, []);
 
-  useEffect(() => { void refreshStatus(); }, [refreshStatus]);
-
-  const saveCredentials = async (): Promise<void> => {
-    const secrets: Record<string, string> = {};
-    if (botToken.trim()) secrets.TELEGRAM_BOT_TOKEN = botToken.trim();
-    if (chatId.trim()) secrets.TELEGRAM_CHAT_ID = chatId.trim();
-    if (Object.keys(secrets).length === 0) return;
-
-    const response = await telegramApiRequest('/api/providers/secrets', {
-      method: 'POST',
-      body: JSON.stringify({ secrets }),
-    });
-    const data = await response.json() as ApiResult;
-    if (!response.ok || !data.ok) throw new Error(data.error || 'Gagal menyimpan konfigurasi Telegram.');
-    setStatus({ storageReady: true, secrets: data.secrets });
-    setBotToken('');
-    setChatId('');
-  };
-
-  const handleSave = async () => {
-    setBusy(true); setError(''); setMessage('');
-    try {
-      if (!botToken.trim() && !chatId.trim()) {
-        setMessage('Tidak ada perubahan. Token yang tersimpan tidak ditampilkan kembali demi keamanan.');
-      } else {
-        await saveCredentials();
-        await refreshStatus();
-        setMessage('Konfigurasi Telegram disimpan di Firestore privat akun Google.');
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Gagal menyimpan konfigurasi Telegram.');
-    } finally { setBusy(false); }
-  };
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus]);
 
   const handleTest = async () => {
-    setBusy(true); setError(''); setMessage('');
+    setBusy(true);
+    setError('');
+    setMessage('');
     try {
-      if (botToken.trim() || chatId.trim()) {
-        await saveCredentials();
-        await refreshStatus();
-      }
+      await refreshStatus();
       const response = await telegramApiRequest('/api/telegram/notify', {
         method: 'POST',
         body: JSON.stringify({
@@ -120,30 +89,41 @@ export function TelegramNotificationsPanel({ lighting }: { lighting: LightingPre
           detail: 'Koneksi Bot Telegram Kantor AI 3D berhasil diuji.',
         }),
       });
-      const data = await response.json() as ApiResult;
+      const data = await response.json() as { ok?: boolean; error?: string };
       if (!response.ok || !data.ok) throw new Error(data.error || 'Telegram tidak berhasil mengirim pesan tes.');
       setMessage('Pesan tes berhasil dikirim. Periksa chat Telegram kamu.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Tes Telegram gagal.');
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const toggleEnabled = () => {
     const next = !enabled;
     if (next && !ready) {
-      setError('Simpan Bot Token dan Chat ID terlebih dahulu, atau pastikan keduanya sudah tersedia dari Environment Netlify.');
+      setError('Notifikasi belum bisa diaktifkan. Isi TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID di Netlify Environment Variables terlebih dahulu.');
       return;
     }
-    try { window.localStorage.setItem(TELEGRAM_NOTIFICATIONS_STORAGE_KEY, String(next)); }
-    catch { setError('Browser tidak dapat menyimpan status Notifikasi Telegram.'); return; }
+    try {
+      window.localStorage.setItem(TELEGRAM_NOTIFICATIONS_STORAGE_KEY, String(next));
+    } catch {
+      setError('Browser tidak dapat menyimpan status Notifikasi Telegram.');
+      return;
+    }
     setEnabled(next);
-    setMessage(next ? 'Notifikasi Telegram diaktifkan pada browser ini.' : 'Notifikasi Telegram dinonaktifkan pada browser ini.');
+    setMessage(next ? 'Notifikasi keluar diaktifkan pada browser ini.' : 'Notifikasi keluar dinonaktifkan pada browser ini.');
     setError('');
   };
 
-  const sourceLabel = (item?: SecretItemStatus) =>
-    item?.source === 'app' ? 'Tersimpan di Firestore privat' :
-    item?.source === 'environment' ? 'Environment Netlify' : 'Belum diatur';
+  const statusRow = (label: string, configured: boolean | undefined) => (
+    <div className="flex items-center justify-between gap-3 rounded-md border border-slate-500/20 px-3 py-2">
+      <span className="text-[11px] font-medium">{label}</span>
+      <span className={'text-[10px] font-semibold ' + (configured ? 'text-emerald-500' : 'text-amber-500')}>
+        {configured ? 'Tersedia' : 'Belum diatur'}
+      </span>
+    </div>
+  );
 
   return (
     <div className="space-y-3">
@@ -151,68 +131,86 @@ export function TelegramNotificationsPanel({ lighting }: { lighting: LightingPre
         <div className="flex items-start gap-2">
           <Bell className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <h3 className="text-xs font-bold">Notifikasi Telegram · Laporan Aktivitas Kantor</h3>
+            <h3 className="text-xs font-bold">Telegram · Kontrol Dua Arah</h3>
             <p className={'mt-1 text-[11px] leading-relaxed ' + muted}>
-              Bot Token disimpan di vault Firestore privat akun Google. Token tidak disimpan di localStorage, tidak ditampilkan kembali, dan tidak dimasukkan ke source code atau GitHub. Status aktif/nonaktif disimpan lokal pada browser ini.
+              Semua Bot Token, Chat ID, Gemini API Key, dan kredensial Firebase untuk webhook dibaca dari Environment Variables Netlify. Tidak ada kredensial Telegram yang disimpan di browser atau Firestore.
             </p>
           </div>
           <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />
         </div>
+
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <div className="rounded-md border border-slate-500/20 p-2">
-            <div className="text-[11px] font-semibold">Bot Token</div>
-            <div className={'mt-1 text-[10px] ' + muted}>{sourceLabel(status?.secrets?.TELEGRAM_BOT_TOKEN)}</div>
-          </div>
-          <div className="rounded-md border border-slate-500/20 p-2">
-            <div className="text-[11px] font-semibold">Chat ID</div>
-            <div className={'mt-1 text-[10px] ' + muted}>{sourceLabel(status?.secrets?.TELEGRAM_CHAT_ID)}</div>
-          </div>
+          {statusRow('TELEGRAM_BOT_TOKEN', status?.botTokenConfigured)}
+          {statusRow('TELEGRAM_CHAT_ID / ALLOWED_CHAT_ID', status?.chatIdConfigured)}
+          {statusRow('Webhook secret + allowed chat', status?.webhookConfigured)}
+          {statusRow('GEMINI_API_KEY', status?.geminiConfigured)}
+          {statusRow('Firebase Admin + Owner UID', status?.firestoreAdminConfigured)}
         </div>
-        <label className="mt-3 block">
-          <span className="mb-1 block text-[11px] font-semibold">Bot Token</span>
-          <span className="flex gap-1.5">
-            <input
-              type={showToken ? 'text' : 'password'}
-              autoComplete="new-password"
-              value={botToken}
-              onChange={(event) => setBotToken(event.target.value)}
-              placeholder={botConfigured ? 'Token sudah tersimpan · isi hanya jika ingin mengganti' : 'Tempel Bot Token dari BotFather'}
-              className={'min-w-0 flex-1 rounded-md border px-2.5 py-2 text-xs ' + input}
-            />
-            <button type="button" onClick={() => setShowToken((value) => !value)} className="rounded-md border border-slate-500/30 px-2" aria-label={showToken ? 'Sembunyikan token' : 'Tampilkan token'}>
-              {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </span>
-        </label>
-        <label className="mt-2 block">
-          <span className="mb-1 block text-[11px] font-semibold">Chat ID</span>
-          <input
-            value={chatId}
-            onChange={(event) => setChatId(event.target.value)}
-            placeholder={chatConfigured ? 'Chat ID sudah tersimpan · isi hanya jika ingin mengganti' : 'Contoh: 123456789 atau -100123456789'}
-            className={'w-full rounded-md border px-2.5 py-2 text-xs ' + input}
-          />
-        </label>
+
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={() => void handleSave()} disabled={busy} className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            Simpan
+          <button
+            type="button"
+            onClick={() => void refreshStatus()}
+            disabled={loading || busy}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-500/30 px-3 py-2 text-xs font-semibold disabled:opacity-50"
+          >
+            <RefreshCw className={'h-3.5 w-3.5 ' + (loading ? 'animate-spin' : '')} />
+            Periksa Status
           </button>
-          <button type="button" onClick={() => void handleTest()} disabled={busy} className="inline-flex items-center gap-1.5 rounded-md border border-slate-500/30 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+          <button
+            type="button"
+            onClick={() => void handleTest()}
+            disabled={busy || loading || !ready}
+            className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+          >
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
             Tes Kirim Pesan
           </button>
-          <button type="button" onClick={toggleEnabled} disabled={busy} aria-pressed={enabled} className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold ' + (enabled ? 'border-emerald-500/40 text-emerald-600' : 'border-slate-500/30')}>
+          <button
+            type="button"
+            onClick={toggleEnabled}
+            disabled={busy}
+            aria-pressed={enabled}
+            className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold ' + (enabled ? 'border-emerald-500/40 text-emerald-600' : 'border-slate-500/30')}
+          >
             {enabled ? <ToggleRight className="h-4 w-4" /> : <ToggleLeft className="h-4 w-4" />}
-            {enabled ? 'Notifikasi Aktif' : 'Notifikasi Nonaktif'}
+            {enabled ? 'Notifikasi Keluar Aktif' : 'Notifikasi Keluar Nonaktif'}
           </button>
         </div>
       </div>
-      {message && <div className="flex items-start gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2.5 text-[11px] text-emerald-600"><CheckCircle2 className="h-4 w-4 shrink-0" />{message}</div>}
-      {error && <div className="flex items-start gap-2 rounded-md border border-rose-500/30 bg-rose-500/5 p-2.5 text-[11px] text-rose-600"><AlertCircle className="h-4 w-4 shrink-0" />{error}</div>}
-      <div className={'text-[10px] leading-relaxed ' + muted}>
-        Laporan dikirim ketika pekerjaan dijalankan melalui aplikasi yang sedang masuk ke akun Google ini. Matikan toggle untuk menghentikan laporan dari browser ini. Untuk Edge-TTS Worker lama, pengaturan environment dijelaskan pada dokumen Telegram Notifications.
+
+      <div className={'rounded-lg border p-3 ' + panel}>
+        <p className="text-xs font-semibold">Perintah yang dapat dikirim dari Telegram</p>
+        <div className={'mt-2 space-y-1 text-[11px] ' + muted}>
+          <p><code>/status</code> — status AI Cloud dan antrean tugas.</p>
+          <p><code>/renungan [tema]</code> — buat draf Daily Faith dan judul SEO ID/EN/ES.</p>
+          <p><code>/ide [nama_channel]</code> — buat lima ide judul video.</p>
+          <p><code>/setujui [id_tugas]</code> — setujui draf agar masuk tahap Dalam Produksi.</p>
+          <p><code>/bantu</code> — daftar perintah.</p>
+        </div>
+        <p className={'mt-3 text-[10px] leading-relaxed ' + muted}>
+          Untuk mengatur token dan webhook, buka Netlify → Site configuration → Environment variables. Lihat panduan Telegram Webhook di dokumentasi repository.
+        </p>
+        <a
+          href="https://app.netlify.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="mt-2 inline-flex text-[11px] font-semibold text-sky-500 hover:underline"
+        >
+          Buka Netlify Environment Variables
+        </a>
       </div>
+
+      {message && (
+        <div className="flex items-start gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2.5 text-[11px] text-emerald-600">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />{message}
+        </div>
+      )}
+      {error && (
+        <div className="flex items-start gap-2 rounded-md border border-rose-500/30 bg-rose-500/5 p-2.5 text-[11px] text-rose-600">
+          <AlertCircle className="h-4 w-4 shrink-0" />{error}
+        </div>
+      )}
     </div>
   );
 }
