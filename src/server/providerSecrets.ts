@@ -19,6 +19,8 @@ export const PROVIDER_SECRET_KEYS = [
   'OPENAI_API_KEY_DAILY_FAITH',
   'OPENAI_API_KEY_STORIES_3D',
   'OPENAI_API_KEY_FACTS_MYSTERIES',
+  'TELEGRAM_BOT_TOKEN',
+  'TELEGRAM_CHAT_ID',
 ] as const;
 
 export type ProviderSecretKey = (typeof PROVIDER_SECRET_KEYS)[number];
@@ -46,7 +48,9 @@ function cleanSecretMap(input: unknown): ProviderSecretMap {
     const value = (input as Record<string, unknown>)[key];
     if (typeof value !== 'string') continue;
     const trimmed = value.trim();
-    if (trimmed.length >= 8 && trimmed.length <= 4096) result[key] = trimmed;
+    const minLength = key === 'TELEGRAM_CHAT_ID' ? 1 : 8;
+    const maxLength = key === 'TELEGRAM_CHAT_ID' ? 128 : 4096;
+    if (trimmed.length >= minLength && trimmed.length <= maxLength) result[key] = trimmed;
   }
   return result;
 }
@@ -62,9 +66,11 @@ export function validateProviderSecretInput(input: unknown): ProviderSecretMap {
     }
     if (typeof raw !== 'string') throw new Error('API key harus berupa teks.');
     const value = raw.trim();
-    if (value.length > 4096) throw new Error('API key terlalu panjang.');
-    if (value && value.length < 8) {
-      throw new Error('API key terlalu pendek untuk slot ' + key + '.');
+    const maxLength = key === 'TELEGRAM_CHAT_ID' ? 128 : 4096;
+    const minLength = key === 'TELEGRAM_CHAT_ID' ? 1 : 8;
+    if (value.length > maxLength) throw new Error('Nilai rahasia terlalu panjang.');
+    if (value && value.length < minLength) {
+      throw new Error('Nilai rahasia terlalu pendek untuk slot ' + key + '.');
     }
     if (value) result[key as ProviderSecretKey] = value;
   }
