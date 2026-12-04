@@ -11,7 +11,11 @@ type SecretKey =
   | 'ELEVENLABS_API_KEY'
   | 'ELEVENLABS_API_KEY_DAILY_FAITH'
   | 'ELEVENLABS_API_KEY_STORIES_3D'
-  | 'ELEVENLABS_API_KEY_FACTS_MYSTERIES';
+  | 'ELEVENLABS_API_KEY_FACTS_MYSTERIES'
+  | 'OPENAI_API_KEY'
+  | 'OPENAI_API_KEY_DAILY_FAITH'
+  | 'OPENAI_API_KEY_STORIES_3D'
+  | 'OPENAI_API_KEY_FACTS_MYSTERIES';
 
 type SecretStatus = Record<SecretKey, {
   configured: boolean;
@@ -45,8 +49,19 @@ const groups: Array<{
     ],
   },
   {
+    title: 'OpenAI API',
+    description: 'Kunci OpenAI untuk fallback penulisan dan suara TTS cadangan jika Gemini atau ElevenLabs sedang limit.',
+    link: 'https://platform.openai.com/api-keys', linkLabel: 'Ambil OpenAI API Key',
+    fields: [
+      { key: 'OPENAI_API_KEY', label: 'Kunci utama / global', helper: 'Dipakai sebagai fallback seluruh lantai.' },
+      { key: 'OPENAI_API_KEY_DAILY_FAITH', label: 'Lantai 1 · Daily Faith & Inspiration', helper: 'Opsional, kuota terpisah.' },
+      { key: 'OPENAI_API_KEY_STORIES_3D', label: 'Lantai 2 · Bible Stories 3D', helper: 'Opsional, kuota terpisah.' },
+      { key: 'OPENAI_API_KEY_FACTS_MYSTERIES', label: 'Lantai 3 · Bible Facts & Mysteries', helper: 'Opsional, kuota terpisah.' },
+    ],
+  },
+  {
     title: 'ElevenLabs API',
-    description: 'Kunci ElevenLabs sebagai provider suara cadangan. Edge-TTS tetap menjadi pilihan utama.',
+    description: 'Kunci ElevenLabs sebagai provider suara utama Cloud TTS. OpenAI TTS menjadi cadangan otomatis.',
     link: 'https://elevenlabs.io/app/settings/api-keys',
     linkLabel: 'Ambil ElevenLabs API Key',
     fields: [
