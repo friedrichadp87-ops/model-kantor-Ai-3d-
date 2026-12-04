@@ -419,7 +419,13 @@ export function createTelegramWebhookHandler(overrides = {}) {
 
       // Log every accepted command when Firebase Admin is configured; absence of
       // credentials must not block help, status, ide, or renungan replies.
-      const persistence = await getPersistence().catch(() => null);
+      // Bound Admin SDK cold-start so lightweight webhook commands still fit
+      // Netlify's synchronous function budget when Firebase is enabled.
+      const persistence = await withTimeout(
+        getPersistence().catch(() => null),
+        750,
+        null
+      );
       if (persistence?.recordCommand) {
         await withTimeout(
           persistence.recordCommand({ command, text, username }).catch(() => null),
