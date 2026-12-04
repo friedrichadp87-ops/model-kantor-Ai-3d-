@@ -1092,7 +1092,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     res.json({
       storageReady: true,
       storage: 'account-firestore',
-      secrets: getProviderSecretStatus(currentProviderSecrets()),
+      secrets: getProviderSecretStatus(currentProviderSecrets(), process.env),
     });
   });
 
@@ -1110,7 +1110,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
         ok: true,
         storageReady: true,
         storage: 'account-firestore',
-        secrets: getProviderSecretStatus(updated),
+        secrets: getProviderSecretStatus(updated, process.env),
       });
     } catch (error) {
       res.status(400).json({

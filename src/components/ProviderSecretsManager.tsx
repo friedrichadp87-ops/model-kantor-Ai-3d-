@@ -19,7 +19,7 @@ type SecretKey =
 
 type SecretStatus = Record<SecretKey, {
   configured: boolean;
-  source: 'app' | 'missing';
+  source: 'app' | 'environment' | 'missing';
 }>;
 
 interface StatusResponse {
@@ -142,7 +142,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
       if (!response.ok || !data.ok) throw new Error(data.error || 'Gagal menyimpan API key.');
       setValues({});
       setStatus(data);
-      setMessage('API key berhasil disimpan ke Firestore akun Anda. Anda tidak perlu mengatur Environment Variables Netlify.');
+      setMessage('API key berhasil disimpan di Firestore privat akun Anda.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal menyimpan API key.');
     } finally {
@@ -179,7 +179,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
           <div className="min-w-0 flex-1">
             <h3 className="text-xs font-bold">API Provider Manager · Pusat Kunci API</h3>
             <p className={'mt-1 text-[11px] leading-relaxed ' + muted}>
-              Tempel semua kunci di sini. Kantor AI menyimpannya pada ruang Firestore pribadi milik akun Google Anda; tidak perlu menyalin API key ke Netlify atau AI Studio Secrets.
+              Tempel kunci di sini untuk menyimpannya pada Firestore privat akun Google Anda, atau atur melalui Environment Variables Netlify. Status akan menunjukkan sumber kunci tanpa pernah menampilkan nilainya.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px]">
@@ -219,8 +219,10 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
                   <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
                     <label htmlFor={'secret-' + field.key} className="text-[11px] font-semibold">{field.label}</label>
                     <span className="text-[10px]">
-                      {itemStatus?.configured
+                      {itemStatus?.source === 'app'
                         ? <span className="text-emerald-500">● Tersimpan di akun</span>
+                        : itemStatus?.source === 'environment'
+                        ? <span className="text-sky-500">● Environment Netlify</span>
                         : <span className={muted}>○ Belum diisi</span>}
                     </span>
                   </div>

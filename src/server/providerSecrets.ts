@@ -25,7 +25,7 @@ export type ProviderSecretKey = (typeof PROVIDER_SECRET_KEYS)[number];
 export type ProviderSecretMap = Partial<Record<ProviderSecretKey, string>>;
 export type ProviderSecretStatus = Record<
   ProviderSecretKey,
-  { configured: boolean; source: 'app' | 'missing' }
+  { configured: boolean; source: 'app' | 'environment' | 'missing' }
 >;
 
 interface FirestoreValue {
@@ -240,11 +240,18 @@ async function deleteStoredSecrets(uid: string, token: string): Promise<void> {
   }
 }
 
-export function getProviderSecretStatus(secrets: ProviderSecretMap): ProviderSecretStatus {
+export function getProviderSecretStatus(
+  secrets: ProviderSecretMap,
+  environment: Record<string, string | undefined> = process.env
+): ProviderSecretStatus {
   const result = {} as ProviderSecretStatus;
   for (const key of PROVIDER_SECRET_KEYS) {
-    const configured = Boolean(secrets[key]?.trim());
-    result[key] = { configured, source: configured ? 'app' : 'missing' };
+    const appConfigured = Boolean(secrets[key]?.trim());
+    const environmentConfigured = Boolean(environment[key]?.trim());
+    result[key] = {
+      configured: appConfigured || environmentConfigured,
+      source: appConfigured ? 'app' : environmentConfigured ? 'environment' : 'missing',
+    };
   }
   return result;
 }
