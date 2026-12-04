@@ -1145,25 +1145,40 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     }
   });
 
+  app.get('/api/telegram/status', (_req, res) => {
+    const botTokenConfigured = Boolean(process.env.TELEGRAM_BOT_TOKEN);
+    const chatIdConfigured = Boolean(process.env.TELEGRAM_CHAT_ID || process.env.TELEGRAM_ALLOWED_CHAT_ID);
+    res.json({
+      source: 'netlify-environment',
+      botTokenConfigured,
+      chatIdConfigured,
+      webhookConfigured: Boolean(process.env.TELEGRAM_WEBHOOK_SECRET && process.env.TELEGRAM_ALLOWED_CHAT_ID),
+      geminiConfigured: Boolean(
+        process.env.GEMINI_API_KEY ||
+        process.env.GEMINI_API_KEY_DAILY_FAITH ||
+        process.env.GEMINI_API_KEY_STORIES_3D ||
+        process.env.GEMINI_API_KEY_FACTS_MYSTERIES
+      ),
+      firestoreAdminConfigured: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON && process.env.FIREBASE_OWNER_UID),
+    });
+  });
+
   app.post('/api/telegram/notify', async (req, res) => {
-    let tokenForRedaction = '';
+    const botToken = process.env.TELEGRAM_BOT_TOKEN || '';
+    const chatId = process.env.TELEGRAM_CHAT_ID || process.env.TELEGRAM_ALLOWED_CHAT_ID || '';
     try {
-      const secrets = currentProviderSecrets();
-      const botToken = secrets.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
-      tokenForRedaction = botToken;
-      const chatId = secrets.TELEGRAM_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '';
       if (!botToken || !chatId) {
-        res.status(503).json({ ok: false, error: 'Bot Token dan Chat ID Telegram belum diatur.' });
+        res.status(503).json({ ok: false, error: 'TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID / TELEGRAM_ALLOWED_CHAT_ID belum diatur di Netlify.' });
         return;
       }
       const agent = typeof req.body?.agent === 'string' ? req.body.agent.slice(0, 120) : 'Agen Kantor AI';
       const status = typeof req.body?.status === 'string' ? req.body.status.slice(0, 80) : 'INFO';
       const detail = typeof req.body?.detail === 'string' ? req.body.detail.slice(0, 1200) : '';
       await sendKantorAITelegramMessage({ botToken, chatId, agent, status, detail });
-      res.json({ ok: true });
+      res.json({ ok: true, source: 'netlify-environment' });
     } catch (error) {
       let message = error instanceof Error ? error.message : 'Telegram gagal mengirim notifikasi.';
-      if (tokenForRedaction) message = message.split(tokenForRedaction).join('[BOT_TOKEN_DIHAPUS]');
+      if (botToken) message = message.split(botToken).join('[BOT_TOKEN_DIHAPUS]');
       message = message.replace(/bot\\d+:[A-Za-z0-9_-]+/g, 'bot[BOT_TOKEN_DIHAPUS]');
       console.warn('Telegram notification failed:', message.slice(0, 220));
       res.status(502).json({ ok: false, error: message.slice(0, 220) });
