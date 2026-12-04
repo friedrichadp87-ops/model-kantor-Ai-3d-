@@ -186,8 +186,8 @@ export function ProductionOrchestratorDrawer({
   const [running, setRunning] = useState<boolean>(false);
   const [sceneBusyKey, setSceneBusyKey] = useState<string | null>(null);
   const [runState, setRunState] = useState<PipelineRunState | null>(null);
-  const [edgeTtsBusy, setEdgeTtsBusy] = useState(false);
-  const [edgeTtsError, setEdgeTtsError] = useState<string | null>(null);
+  const [cloudTtsBusy, setCloudTtsBusy] = useState(false);
+  const [cloudTtsError, setCloudTtsError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [packageBusy, setPackageBusy] = useState(false);
   const [packageError, setPackageError] = useState<string | null>(null);
@@ -312,10 +312,10 @@ export function ProductionOrchestratorDrawer({
 
   const handleGenerateCloudTtsNarration = async () => {
     if (!runState?.scriptArc?.fullNarrationScript.trim()) {
-      setEdgeTtsError('Naskah narasi belum tersedia.');
+      setCloudTtsError('Naskah narasi belum tersedia.');
       return;
     }
-    setEdgeTtsBusy(true); setEdgeTtsError(null); activeRunIdRef.current = runState.id;
+    setCloudTtsBusy(true); setEdgeTtsError(null); activeRunIdRef.current = runState.id;
     const bp = getChannelWorkflowBlueprint(runState.input.channelId);
     updateStage('narration_audio', 'running', 'Membuat suara narasi melalui Cloud TTS (ElevenLabs → OpenAI)...');
     runStageEvent(bp, 'narration_audio', 'start', 'Cloud TTS');
@@ -1695,18 +1695,18 @@ export function ProductionOrchestratorDrawer({
                           <Volume2 className="h-3.5 w-3.5" /> Pasang audio dari Video Editor ke proyek ini
                         </button>
                       )}
-                      {providerConfig.voiceProvider === 'edge-tts' && (
+                      {providerConfig.voiceProvider === 'cloud' && (
                         <div className="mt-3 space-y-2">
                           <button
                             type="button"
                             onClick={() => void handleGenerateCloudTtsNarration()}
-                            disabled={edgeTtsBusy || running}
+                            disabled={cloudTtsBusy || running}
                             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-60 ${isDark ? 'bg-sky-600 hover:bg-sky-500' : 'bg-slate-900 hover:bg-slate-800'}`}
                           >
                             {edgeTtsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Volume2 className="h-3.5 w-3.5" />}
                             {edgeTtsBusy ? 'Membuat audio narasi...' : 'Buat Audio Narasi (Cloud TTS)'}
                           </button>
-                          {edgeTtsError && <p role="alert" className="text-[11px] text-rose-500">{edgeTtsError}</p>}
+                          {cloudTtsError && <p role="alert" className="text-[11px] text-rose-500">{edgeTtsError}</p>}
                         </div>
                       )}
                     </div>

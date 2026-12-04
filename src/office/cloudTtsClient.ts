@@ -59,6 +59,7 @@ export async function generateCloudNarration(
   if (!chunks.length) throw new Error('Naskah narasi kosong.');
   const audioBlobs: Blob[] = [];
   const providers = new Set<string>();
+  await auth.authStateReady();
   const user = auth.currentUser;
   if (!user) throw new Error('Silakan masuk ke Firebase terlebih dahulu untuk menggunakan Cloud TTS.');
   const token = await user.getIdToken();

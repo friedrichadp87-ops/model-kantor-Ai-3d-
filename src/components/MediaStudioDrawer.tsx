@@ -564,7 +564,7 @@ export function MediaStudioDrawer({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold">Audio Narasi untuk Video</h3>
                 <span className={`text-[10px] ${mutedText}`}>
-                  {providerConfig.voiceProvider === 'edge-tts' ? 'Edge-TTS aktif' : 'Pilih Edge-TTS di Pengaturan'}
+                  {providerConfig.voiceProvider === 'cloud' ? 'Cloud TTS aktif · ElevenLabs → OpenAI' : 'Cloud TTS'}
                 </span>
               </div>
               <textarea
@@ -578,7 +578,7 @@ export function MediaStudioDrawer({
               {(narrationAudioUrl || editorNarrationAudioUrl) && (
                 <div className="flex flex-wrap items-center gap-2">
                   <audio controls src={narrationAudioUrl ?? editorNarrationAudioUrl ?? undefined} className="h-8 min-w-0 flex-1" />
-                  <a href={narrationAudioUrl ?? editorNarrationAudioUrl ?? undefined} download="kantor-ai-narasi-edge-tts.mp3" className={`rounded-md border px-2 py-1 text-[11px] ${subtleBorder}`}>
+                  <a href={narrationAudioUrl ?? editorNarrationAudioUrl ?? undefined} download="kantor-ai-narasi-cloud.mp3" className={`rounded-md border px-2 py-1 text-[11px] ${subtleBorder}`}>
                     <Download className="mr-1 inline h-3 w-3" /> Unduh MP3
                   </a>
                   <button type="button" onClick={() => onNarrationAudioCreated(narrationAudioUrl ?? editorNarrationAudioUrl!)} className="rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white">Pasang ke proyek video</button>
@@ -587,11 +587,11 @@ export function MediaStudioDrawer({
               <button
                 type="button"
                 onClick={() => void handleGenerateNarration()}
-                disabled={narrationBusy || providerConfig.voiceProvider !== 'edge-tts'}
+                disabled={narrationBusy || providerConfig.voiceProvider !== 'cloud'}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 ${isDark ? 'bg-sky-600' : 'bg-slate-900'}`}
               >
                 {narrationBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Volume2 className="h-3.5 w-3.5" />}
-                {narrationBusy ? 'Membuat audio...' : 'Buat Audio Narasi (Edge-TTS)'}
+                {narrationBusy ? 'Membuat audio...' : 'Buat Audio Narasi (Cloud TTS)'}
               </button>
             </section>
 

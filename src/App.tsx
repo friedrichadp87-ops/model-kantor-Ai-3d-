@@ -1559,7 +1559,7 @@ export default function App() {
   const handleEditorNarrationAudioCreated = useCallback((dataUrl: string) => {
     setEditorNarrationAudioUrl(dataUrl);
     setActivityLog((prev) => appendActivityLog(prev, [
-      createStudioActivityEntry('Audio narasi Edge-TTS dari Video Editor siap dipakai pada proyek produksi'),
+      createStudioActivityEntry('Audio narasi Cloud TTS dari Video Editor siap dipakai pada proyek produksi'),
     ]));
   }, []);
 
