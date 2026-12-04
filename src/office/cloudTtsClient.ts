@@ -1,4 +1,4 @@
-import { authenticatedApiFetch } from '../firebase/apiFetch';
+import { auth } from '../firebase/client';
 import type { ShortsChannelId } from './shortsFactory';
 
 export interface CloudTtsOptions {
@@ -59,10 +59,13 @@ export async function generateCloudNarration(
   if (!chunks.length) throw new Error('Naskah narasi kosong.');
   const audioBlobs: Blob[] = [];
   const providers = new Set<string>();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Silakan masuk ke Firebase terlebih dahulu untuk menggunakan Cloud TTS.');
+  const token = await user.getIdToken();
   for (let index = 0; index < chunks.length; index += 1) {
-    const response = await authenticatedApiFetch('/api/cloud-tts', {
+    const response = await fetch('/api/cloud-tts', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({ ...options, text: chunks[index] }),
     });
     const data = await response.json() as CloudTtsResponse;
