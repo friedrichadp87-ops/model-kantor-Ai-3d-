@@ -470,7 +470,7 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
       const now = Date.now();
       const route = req.originalUrl || req.path;
       const isProviderHeavyRoute =
-        /(?:agent-task|devotional\/research|shorts\/(?:produce|guardian)|bible-stories\/plan|bible-facts\/research|pipeline\/(?:plan-and-script|scene-keyframe|scene-animate|final-qc)|studio\/(?:image|video))/.test(route);
+        /(?:agent-task|devotional\/research|cloud-(?:tts|llm)|shorts\/(?:produce|guardian)|bible-stories\/plan|bible-facts\/research|pipeline\/(?:plan-and-script|scene-keyframe|scene-animate|final-qc)|studio\/(?:image|video))/.test(route);
       const bucketKey = `${claims.sub}:${isProviderHeavyRoute ? 'provider-heavy' : 'general'}`;
       const bucketLimit = isProviderHeavyRoute ? 45 : 180;
       const current = apiRateWindows.get(bucketKey);
