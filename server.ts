@@ -168,7 +168,7 @@ function resolveGeminiKeyForChannel(
 } {
   if (channelId && channelId in CHANNEL_KEY_ROUTING) {
     const slot = resolveChannelKeySlot(channelId);
-    const dedicated = secrets[slot.geminiEnvVar as keyof ProviderSecretMap];
+    const dedicated = secrets[slot.geminiEnvVar as keyof ProviderSecretMap] || process.env[slot.geminiEnvVar];
     if (hasProviderKey(dedicated)) {
       return {
         apiKey: dedicated.trim(),
@@ -178,7 +178,7 @@ function resolveGeminiKeyForChannel(
     }
   }
 
-  const globalKey = secrets.GEMINI_API_KEY;
+  const globalKey = secrets.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
   if (hasProviderKey(globalKey)) {
     return {
       apiKey: globalKey.trim(),
@@ -215,7 +215,7 @@ function resolveElevenLabsKeyForChannel(
 } | null {
   if (channelId && channelId in CHANNEL_KEY_ROUTING) {
     const slot = resolveChannelKeySlot(channelId);
-    const dedicated = secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap];
+    const dedicated = secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] || process.env[slot.elevenLabsEnvVar];
     if (hasProviderKey(dedicated)) {
       return {
         apiKey: dedicated.trim(),
@@ -225,7 +225,7 @@ function resolveElevenLabsKeyForChannel(
     }
   }
 
-  const globalKey = secrets.ELEVENLABS_API_KEY;
+  const globalKey = secrets.ELEVENLABS_API_KEY || process.env.ELEVENLABS_API_KEY;
   if (hasProviderKey(globalKey)) {
     return {
       apiKey: globalKey.trim(),
@@ -247,6 +247,52 @@ function resolveElevenLabsKeyForChannel(
     }
   }
   return null;
+}
+
+
+function resolveOpenAIKeyForChannel(
+  channelId?: ShortsChannelId,
+  secrets: ProviderSecretMap = currentProviderSecrets()
+): { apiKey: string; keySlotUsed: string } | null {
+  const channelSlot = channelId === 'daily-faith-inspiration'
+    ? 'OPENAI_API_KEY_DAILY_FAITH'
+    : channelId === 'bible-stories-3d'
+    ? 'OPENAI_API_KEY_STORIES_3D'
+    : channelId === 'bible-facts-mysteries'
+    ? 'OPENAI_API_KEY_FACTS_MYSTERIES'
+    : null;
+  const dedicated = channelSlot ? secrets[channelSlot] || process.env[channelSlot] : undefined;
+  if (hasProviderKey(dedicated)) return { apiKey: dedicated.trim(), keySlotUsed: channelSlot! };
+  const globalKey = secrets.OPENAI_API_KEY || process.env.OPENAI_API_KEY;
+  return hasProviderKey(globalKey) ? { apiKey: globalKey.trim(), keySlotUsed: 'OPENAI_API_KEY' } : null;
+}
+
+async function requestOpenAIChatCompletion(
+  apiKey: string, systemInstruction: string, userPrompt: string, jsonMode = false
+): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 55000);
+  try {
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: process.env.OPENAI_LLM_MODEL || 'gpt-4.1-mini',
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: userPrompt },
+        ],
+        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        temperature: 0.6,
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error('OpenAI API HTTP ' + response.status + ': ' + (await response.text()).slice(0, 240));
+    const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+    const content = String(data.choices?.[0]?.message?.content ?? '').trim();
+    if (!content) throw new Error('OpenAI tidak mengembalikan teks.');
+    return content;
+  } finally { clearTimeout(timer); }
 }
 
 function resolveFloorAndChannel(input?: {
@@ -924,7 +970,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
 
   function isGeminiKeyConfigured(): boolean {
     const secrets = currentProviderSecrets();
-    if (hasProviderKey(secrets.GEMINI_API_KEY)) return true;
+    if (hasProviderKey(secrets.GEMINI_API_KEY || process.env.GEMINI_API_KEY)) return true;
     return FLOOR_ORDER.some((floorId) => {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
       return hasProviderKey(secrets[slot.geminiEnvVar as keyof ProviderSecretMap]);
@@ -933,7 +979,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
 
   function isElevenLabsKeyConfigured(): boolean {
     const secrets = currentProviderSecrets();
-    if (hasProviderKey(secrets.ELEVENLABS_API_KEY)) return true;
+    if (hasProviderKey(secrets.ELEVENLABS_API_KEY || process.env.ELEVENLABS_API_KEY)) return true;
     return FLOOR_ORDER.some((floorId) => {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
       return hasProviderKey(secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap]);
@@ -1489,10 +1535,18 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
       }
     }
 
-    const mapped = mapGeminiApiError(
-      lastError,
-      'Terjadi kesalahan saat memproses tugas agen AI.'
-    );
+    const openAi = resolveOpenAIKeyForChannel(resolvedFloor.channelId);
+    if (openAi) {
+      try {
+        const output = await requestOpenAIChatCompletion(openAi.apiKey, systemInstruction, userPrompt);
+        res.json({ floorId: resolvedFloor.floorId, channelId: resolvedFloor.channelId,
+          keySlotUsed: openAi.keySlotUsed, agentId: specialist.id, agentName: persona.name,
+          output, providerUsed: 'openai (cloud fallback)',
+          modelUsed: process.env.OPENAI_LLM_MODEL || 'gpt-4.1-mini', completedAt: new Date().toISOString() });
+        return;
+      } catch (openAiError) { lastError = openAiError; }
+    }
+    const mapped = mapGeminiApiError(lastError, 'Tugas agen gagal pada Gemini dan OpenAI Cloud. Periksa API Key serta kuota provider.');
     res.status(mapped.statusCode).json({ error: mapped.message });
   });
 
@@ -1708,8 +1762,10 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     }
 
     if (!rawText) {
-      if (lastError) throw lastError;
-      throw new Error('Model AI tidak mengembalikan data JSON.');
+      const openAi = resolveOpenAIKeyForChannel(channelId);
+      if (openAi) rawText = await requestOpenAIChatCompletion(openAi.apiKey, systemInstruction, prompt, true);
+      else if (lastError) throw lastError;
+      else throw new Error('Model AI tidak mengembalikan JSON dan API Key OpenAI cadangan belum diatur.');
     }
 
     const stripped = rawText
@@ -2767,10 +2823,16 @@ Perintah Pemilik Studio: ${input.command}`;
     }
 
     if (!rawJson) {
-      const mapped = mapGeminiApiError(
-        lastError,
-        'Gagal menyusun rencana cerita, naskah, dan timestamp adegan.'
-      );
+      const openAi = resolveOpenAIKeyForChannel(input.channelId);
+      if (openAi) {
+        try {
+          rawJson = JSON.parse(await requestOpenAIChatCompletion(openAi.apiKey, systemInstruction, userPrompt, true)) as Record<string, unknown>;
+          providerUsed = 'openai (cloud fallback)'; keySlotUsed = openAi.keySlotUsed;
+        } catch (openAiError) { lastError = openAiError; }
+      }
+    }
+    if (!rawJson) {
+      const mapped = mapGeminiApiError(lastError, 'Gagal menyusun rencana cerita, naskah, timestamp, dan SEO. Periksa kuota Gemini/OpenAI.');
       res.status(mapped.statusCode).json({ error: mapped.message });
       return;
     }
@@ -3191,6 +3253,85 @@ Perintah Pemilik Studio: ${input.command}`;
     } finally {
       clearTimeout(timer);
     }
+  });
+
+
+  // Cloud TTS: ElevenLabs primary, OpenAI Speech API fallback. No localhost Worker.
+  app.post('/api/cloud-tts', async (req, res) => {
+    const body = req.body as {
+      channelId?: ShortsChannelId; floorId?: number; text?: string; voiceId?: string;
+      modelId?: string; stability?: number; similarityBoost?: number; gender?: 'male'|'female'|'neutral';
+    };
+    const channelId = body?.channelId;
+    const text = typeof body?.text === 'string' ? body.text.trim() : '';
+    if (text.length < 3 || text.length > 4000) {
+      res.status(400).json({ error: 'Teks Cloud TTS harus 3–4.000 karakter per segmen.' }); return;
+    }
+    const floor = resolveFloorAndChannel({ floorId: body?.floorId, channelId });
+    const slot = channelId && channelId in CHANNEL_KEY_ROUTING ? resolveChannelKeySlot(channelId) : undefined;
+    const eleven = resolveElevenLabsKeyForChannel(channelId);
+    const openai = resolveOpenAIKeyForChannel(channelId);
+    const gender = body?.gender === 'male' || body?.gender === 'female' ? body.gender : 'neutral';
+    const voiceId = String(body?.voiceId || slot?.voicePresetId || process.env.ELEVENLABS_VOICE_ID || '').trim();
+    const elevenModel = body?.modelId === 'eleven_flash_v2_5' ? 'eleven_flash_v2_5' : 'eleven_multilingual_v2';
+    let primaryError = '';
+    if (eleven && /^[A-Za-z0-9_-]{3,80}$/.test(voiceId)) {
+      const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 25000);
+      try {
+        const response = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(voiceId), {
+          method: 'POST',
+          headers: { 'xi-api-key': eleven.apiKey, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+          body: JSON.stringify({ text, model_id: elevenModel, voice_settings: {
+            stability: Math.max(0, Math.min(1, Number(body?.stability ?? 0.55))),
+            similarity_boost: Math.max(0, Math.min(1, Number(body?.similarityBoost ?? 0.75))),
+          }}),
+          signal: controller.signal,
+        });
+        if (response.ok) {
+          const audio = Buffer.from(await response.arrayBuffer());
+          res.json({ dataUrl: 'data:audio/mpeg;base64,' + audio.toString('base64'), mimeType: 'audio/mpeg',
+            providerUsed: 'elevenlabs', modelUsed: elevenModel, keySlotUsed: eleven.keySlotUsed,
+            charCount: text.length, channelId: floor?.channelId ?? channelId });
+          return;
+        }
+        primaryError = response.status === 429 ? 'Kuota ElevenLabs habis atau rate limit tercapai.'
+          : response.status === 401 ? 'API Key ElevenLabs ditolak.' : 'ElevenLabs HTTP ' + response.status + '.';
+      } catch { primaryError = 'Koneksi ElevenLabs gagal atau timeout.'; }
+      finally { clearTimeout(timer); }
+    } else primaryError = 'API Key ElevenLabs belum diisi atau Voice ID tidak valid.';
+    if (!openai) {
+      res.status(503).json({ error: primaryError + ' OPENAI_API_KEY belum diisi, sehingga suara cadangan belum tersedia.' });
+      return;
+    }
+    const openAiModel = process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts';
+    const openAiVoice = gender === 'male' ? 'onyx' : gender === 'female' ? 'nova' : 'alloy';
+    const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 25000);
+    try {
+      const response = await fetch('https://api.openai.com/v1/audio/speech', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + openai.apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: openAiModel, voice: openAiVoice, input: text, response_format: 'mp3',
+          instructions: gender === 'male'
+            ? 'Use a warm, calm masculine narrator voice. Read clearly and reverently in Indonesian.'
+            : gender === 'female'
+            ? 'Use a warm, calm feminine narrator voice. Read clearly and gently in Indonesian.'
+            : 'Use a warm, calm narrator voice. Read clearly and reverently in Indonesian.',
+        }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const detail = (await response.text()).slice(0, 240);
+        res.status(response.status === 429 ? 429 : 502).json({ error: primaryError + ' OpenAI TTS HTTP ' + response.status + ': ' + detail });
+        return;
+      }
+      const audio = Buffer.from(await response.arrayBuffer());
+      res.json({ dataUrl: 'data:audio/mpeg;base64,' + audio.toString('base64'), mimeType: 'audio/mpeg',
+        providerUsed: 'openai (fallback)', modelUsed: openAiModel, voiceUsed: openAiVoice,
+        fallbackReason: primaryError, keySlotUsed: openai.keySlotUsed, charCount: text.length });
+    } catch {
+      res.status(503).json({ error: primaryError + ' OpenAI TTS juga gagal dihubungi.' });
+    } finally { clearTimeout(timer); }
   });
 
   // =========================================================================
