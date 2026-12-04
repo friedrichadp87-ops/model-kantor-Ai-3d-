@@ -15,7 +15,9 @@ type SecretKey =
   | 'OPENAI_API_KEY'
   | 'OPENAI_API_KEY_DAILY_FAITH'
   | 'OPENAI_API_KEY_STORIES_3D'
-  | 'OPENAI_API_KEY_FACTS_MYSTERIES';
+  | 'OPENAI_API_KEY_FACTS_MYSTERIES'
+  | 'TELEGRAM_BOT_TOKEN'
+  | 'TELEGRAM_CHAT_ID';
 
 type SecretStatus = Record<SecretKey, {
   configured: boolean;
