@@ -2,6 +2,7 @@ import type { ShortsChannelId } from '../office/shortsFactory';
 import { auth } from './client';
 import type { PipelineYoutubeMetadata } from '../office/productionPipeline';
 import { validateSrtContent } from '../office/youtubeLocalization';
+import { laporKantorAI } from '../office/telegramNotifications';
 
 export interface YoutubeUploadOptions {
   channelId: ShortsChannelId;
@@ -41,6 +42,8 @@ async function readWorkerJson(response: Response): Promise<WorkerUploadResponse>
 }
 
 export async function uploadVideoToYoutube(options: YoutubeUploadOptions): Promise<YoutubeUploadResult> {
+  void laporKantorAI('SEO Publisher / YouTube Uploader', 'DIMULAI', 'Upload YouTube dimulai untuk kanal ' + options.channelId + ' · Run ' + options.runId);
+  try {
   const languages = options.metadata.multilingualEnabled ? ['id', 'en', 'es'] as const : [options.metadata.defaultLanguage];
   for (const language of languages) {
     const localized = options.metadata.localizations[language];
@@ -147,6 +150,7 @@ export async function uploadVideoToYoutube(options: YoutubeUploadOptions): Promi
     historyWarning = 'Video sudah terunggah, tetapi riwayat Firestore gagal disimpan: ' + (historyError.error || historyResponse.statusText);
   }
   options.onProgress?.(100);
+  void laporKantorAI('SEO Publisher / YouTube Uploader', 'SELESAI', 'Video berhasil diunggah: ' + videoUrl + ' · ' + title);
   return {
     videoId: upload.videoId,
     videoUrl,
@@ -155,4 +159,8 @@ export async function uploadVideoToYoutube(options: YoutubeUploadOptions): Promi
     warnings,
     historyWarning,
   };
+  } catch (error) {
+    void laporKantorAI('SEO Publisher / YouTube Uploader', 'GAGAL', error instanceof Error ? error.message : 'Upload YouTube gagal karena kesalahan yang tidak diketahui.');
+    throw error;
+  }
 }

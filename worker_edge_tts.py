@@ -31,6 +31,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import edge_tts
@@ -41,6 +42,77 @@ from firebase_admin import credentials
 from starlette.responses import JSONResponse, Response
 
 LOGGER = logging.getLogger("kantor-ai-edge-tts")
+
+
+def load_local_env_file() -> None:
+    """Load optional local .env values without overwriting process environment."""
+    env_path = Path(__file__).with_name(".env")
+    if not env_path.is_file():
+        return
+    try:
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = value
+    except Exception as exc:
+        LOGGER.warning("Optional .env file could not be read: %s", type(exc).__name__)
+
+
+load_local_env_file()
+
+
+def _telegram_escape(value: str, limit: int = 500) -> str:
+    text = re.sub(r"[\r\n]+", " ", str(value or ""))
+    for marker in ("\\", "_", "*", "`", "["):
+        text = text.replace(marker, "\\" + marker)
+    return text[:limit]
+
+
+async def laporKantorAI(agen: str, status: str, detail: str) -> None:
+    """Optional worker notification; failures never interrupt audio generation."""
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not bot_token or not chat_id:
+        return
+
+    jakarta_now = datetime.now(timezone.utc) + timedelta(hours=7)
+    message = (
+        "🏢 *KANTOR AI 3D*\n"
+        + "🤖 *Agen:* " + _telegram_escape(agen, 120) + "\n"
+        + "📌 *Status:* " + _telegram_escape(status, 80) + "\n"
+        + "📝 *Info:* " + _telegram_escape(detail, 500) + "\n"
+        + "🕒 _Pukul " + jakarta_now.strftime("%H:%M") + " WIB_"
+    )
+
+    def send_message() -> None:
+        payload = json.dumps({
+            "chat_id": chat_id,
+            "text": message,
+            "parse_mode": "Markdown",
+            "disable_web_page_preview": True,
+        }).encode("utf-8")
+        request = urllib.request.Request(
+            "https://api.telegram.org/bot" + bot_token + "/sendMessage",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=5) as response:
+            result = json.loads(response.read().decode("utf-8"))
+            if not result.get("ok"):
+                raise RuntimeError(str(result.get("description", "Telegram API error"))[:180])
+
+    try:
+        await asyncio.to_thread(send_message)
+    except Exception as exc:
+        LOGGER.warning("Telegram notification failed (ignored): %s", type(exc).__name__)
+
+
 PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "kantor-ai-agent-creator").strip()
 ALLOWED_UIDS = {
     value.strip()
@@ -425,6 +497,8 @@ async def generate_audio(request: Request) -> JSONResponse:
     if not isinstance(job_id, str) or not job_id.strip() or len(job_id) > 128:
         raise HTTPException(status_code=400, detail="jobId tidak valid.")
 
+    await laporKantorAI("Voice Artist / Edge-TTS Worker", "DIMULAI", "Pembuatan audio dimulai · Job " + job_id)
+
     default_voice = payload.get("voice", "id-ID-ArdiNeural")
     if default_voice not in ALLOWED_VOICES:
         raise HTTPException(status_code=400, detail="Voice default tidak termasuk preset yang diizinkan.")
@@ -483,6 +557,7 @@ async def generate_audio(request: Request) -> JSONResponse:
             assemble_mp3(audio_paths, pauses, output_path)
             audio_base64 = base64.b64encode(output_path.read_bytes()).decode("ascii")
 
+        await laporKantorAI("Voice Artist / Edge-TTS Worker", "SELESAI", "Audio narasi berhasil dibuat · Job " + job_id + " · " + str(len(segments)) + " segmen")
         return JSONResponse({
             "ok": True,
             "jobId": job_id,
@@ -493,12 +568,15 @@ async def generate_audio(request: Request) -> JSONResponse:
             "segmentCount": len(segments),
             "characterCount": total_chars,
         })
-    except HTTPException:
+    except HTTPException as exc:
+        await laporKantorAI("Voice Artist / Edge-TTS Worker", "GAGAL", "Job " + job_id + " · " + str(exc.detail)[:350])
         raise
     except subprocess.TimeoutExpired as exc:
+        await laporKantorAI("Voice Artist / Edge-TTS Worker", "GAGAL", "Job " + job_id + " · Proses penggabungan audio melewati batas waktu.")
         LOGGER.exception("FFmpeg timeout while assembling Edge-TTS audio.")
         raise HTTPException(status_code=504, detail="Proses penggabungan audio melewati batas waktu.") from exc
     except Exception as exc:
+        await laporKantorAI("Voice Artist / Edge-TTS Worker", "GAGAL", "Job " + job_id + " · " + str(exc)[:350])
         LOGGER.exception("Edge-TTS generation failed.")
         raise HTTPException(status_code=502, detail=f"Gagal membuat audio Edge-TTS: {str(exc)[:500]}") from exc
 

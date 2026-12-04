@@ -103,6 +103,7 @@ import {
   type ProviderConfig,
 } from './office/providerConfig';
 import { AGENT_ORDER, CAMERA_PRESET_ORDER } from './office/layout';
+import { laporKantorAI } from './office/telegramNotifications';
 import type {
   AgentId,
   LightingPreset,
@@ -880,6 +881,7 @@ export default function App() {
     (phase: 'start' | 'done' | 'error', label: string) => {
       const voiceTaskId = 'elevenlabs_tts_preview';
       const voiceIdentity = getFloorEmployeeIdentity(activeFloorId, 'voice-artist');
+      void laporKantorAI(voiceIdentity.name, phase === 'start' ? 'DIMULAI' : phase === 'done' ? 'SELESAI' : 'GAGAL', '[L' + activeFloorId + '] ' + label);
       if (phase === 'start') {
         viewportRef.current?.startAgentTask(activeFloorId, 'voice-artist', voiceTaskId, label);
       } else if (phase === 'done') {
@@ -1234,6 +1236,7 @@ export default function App() {
       const agentIds: AgentId[] = ['trend-researcher', 'bible-researcher'];
       for (const agentId of agentIds) {
         const identity = getFloorEmployeeIdentity(1, agentId);
+        void laporKantorAI(identity.name, phase === 'start' ? 'DIMULAI' : phase === 'done' ? 'SELESAI' : 'GAGAL', '[L1] Riset renungan: ' + detail);
         appendFloorWorkHistory({
           id: runId,
           floorId: 1,
@@ -1282,6 +1285,8 @@ export default function App() {
     const runId = ev.runId ?? `pipeline_${Date.now().toString(36)}`;
     const taskId = `${runId}_${ev.stageId}_${ev.agentId}`;
     const identity = getFloorEmployeeIdentity(floorId, ev.agentId);
+    const telegramStatus = ev.phase === 'start' ? 'DIMULAI' : ev.phase === 'done' ? 'SELESAI' : ev.phase === 'warning' ? 'PERINGATAN' : 'GAGAL';
+    void laporKantorAI(identity.name, telegramStatus, '[L' + floorId + '] ' + ev.stageTitle + (ev.detail ? ' — ' + ev.detail : '') + ' · Run ' + runId);
     appendFloorWorkHistory({
       id: taskId,
       floorId,
@@ -1484,6 +1489,7 @@ export default function App() {
       const agentIds: AgentId[] = ['bible-researcher', 'scriptwriter', 'storyboard-artist', 'theological-guardian'];
       for (const agentId of agentIds) {
         const identity = getFloorEmployeeIdentity(floorId, agentId);
+        void laporKantorAI(identity.name, ev.phase === 'start' ? 'DIMULAI' : ev.phase === 'done' ? 'SELESAI' : 'GAGAL', '[L' + floorId + '] Pabrik Shorts ' + ev.channelName + ': ' + ev.title + (ev.guardianStatus ? ' · Guardian ' + ev.guardianStatus : ''));
         appendFloorWorkHistory({
           id: taskId,
           floorId,
@@ -1565,6 +1571,7 @@ export default function App() {
 
   const handleMediaCreated = useCallback((item: GeneratedMediaItem) => {
     setMediaItems((prev) => [item, ...prev].slice(0, 12));
+    void laporKantorAI(item.kind === 'video' ? 'Video Composer / Media Studio' : 'Visual Curator / Media Studio', 'SELESAI', item.kind === 'video' ? 'Video ' + item.aspectRatio + ' berhasil dibuat.' : 'Gambar ' + item.aspectRatio + ' selesai diproses (' + item.mode + ').');
     const msg =
       item.kind === 'video'
         ? `Studio Media membuat video ${item.aspectRatio} baru`
@@ -1691,6 +1698,7 @@ export default function App() {
         [floorKey]: [newEntry, ...(prev[floorKey] ?? [])],
       }));
       const identity = getFloorEmployeeIdentity(floorId, agentId);
+      void laporKantorAI(identity.name, 'DIMULAI', '[L' + floorId + '] Tugas baru: ' + prompt.slice(0, 360) + ' · ID ' + taskId);
       appendFloorWorkHistory({
         id: taskId, floorId, phase: 'start', eventType: 'agent-task', title: prompt.slice(0, 220),
         projectId: taskId, runId: taskId, taskId, agentId, agentName: identity.name,
@@ -1779,6 +1787,7 @@ export default function App() {
                 provider: 'ollama', model: providerConfig.ollama.model,
               });
               viewportRef.current?.finishAgentTask(floorId, agentId, taskId, true);
+              void laporKantorAI(identity.name, 'SELESAI', '[L' + floorId + '] Tugas selesai melalui Ollama · ' + prompt.slice(0, 280));
               return;
             }
           }
@@ -1803,6 +1812,7 @@ export default function App() {
               provider: 'ollama', model: providerConfig.ollama.model,
             });
             viewportRef.current?.finishAgentTask(floorId, agentId, taskId, false);
+            void laporKantorAI(identity.name, 'GAGAL', '[L' + floorId + '] ' + errMessage);
             return;
           }
           // Fall through cleanly to Gemini Cloud on server when llmRouting === 'auto'
@@ -1849,6 +1859,7 @@ export default function App() {
             ),
           }));
           viewportRef.current?.finishAgentTask(floorId, agentId, taskId, false);
+          void laporKantorAI(getFloorEmployeeIdentity(floorId, agentId).name, 'GAGAL', '[L' + floorId + '] ' + errMessage);
           return;
         }
 
@@ -1879,6 +1890,7 @@ export default function App() {
           provider: data.providerUsed ?? '', model: data.modelUsed ?? '',
         });
         viewportRef.current?.finishAgentTask(floorId, agentId, taskId, true);
+        void laporKantorAI(getFloorEmployeeIdentity(floorId, agentId).name, 'SELESAI', '[L' + floorId + '] Tugas agen selesai melalui Cloud AI · ' + prompt.slice(0, 280));
       } catch {
         const errMessage = 'Koneksi ke server tugas agen AI terputus.';
         appendFloorWorkHistory({
@@ -1893,6 +1905,7 @@ export default function App() {
           ),
         }));
         viewportRef.current?.finishAgentTask(floorId, agentId, taskId, false);
+        void laporKantorAI(getFloorEmployeeIdentity(floorId, agentId).name, 'GAGAL', '[L' + floorId + '] ' + errMessage);
       }
     },
     [providerConfig, firebaseUser, masterBible, appendFloorWorkHistory]

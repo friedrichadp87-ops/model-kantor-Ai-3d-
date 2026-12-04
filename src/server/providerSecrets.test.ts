@@ -19,11 +19,13 @@ test('all Gemini and ElevenLabs API key slots round-trip through Firestore map v
     ELEVENLABS_API_KEY_DAILY_FAITH: 'eleven-daily-test-key',
     ELEVENLABS_API_KEY_STORIES_3D: 'eleven-stories-test-key',
     ELEVENLABS_API_KEY_FACTS_MYSTERIES: 'eleven-facts-test-key',
+    TELEGRAM_BOT_TOKEN: '123456789:telegram-test-token',
+    TELEGRAM_CHAT_ID: '1234567',
   };
   const encoded = encodeProviderSecretMap(secrets);
   assert.deepEqual(decodeProviderSecretMap(encoded), secrets);
   assert.equal(JSON.stringify(encoded).includes('GEMINI_API_KEY'), true);
-  assert.equal(PROVIDER_SECRET_KEYS.length, 12);
+  assert.equal(PROVIDER_SECRET_KEYS.length, 14);
 });
 
 test('status reports only whether each key is saved, never its value', () => {
@@ -114,7 +116,14 @@ test('saveProviderSecrets writes keys to the authenticated account Firestore doc
   }
 });
 
-test('provider secret store accepts an account-scoped OpenAI key', () => {
-  const value = validateProviderSecretInput({ OPENAI_API_KEY: 'sk-test-openai-secret-123' });
-  assert.equal(value.OPENAI_API_KEY, 'sk-test-openai-secret-123');
+test('provider secret store accepts Telegram bot token and short numeric chat ids', () => {
+  const value = validateProviderSecretInput({
+    TELEGRAM_BOT_TOKEN: '123456789:telegram-test-token',
+    TELEGRAM_CHAT_ID: '1234567',
+  });
+  assert.equal(value.TELEGRAM_BOT_TOKEN, '123456789:telegram-test-token');
+  assert.equal(value.TELEGRAM_CHAT_ID, '1234567');
+  const status = getProviderSecretStatus(value);
+  assert.equal(status.TELEGRAM_BOT_TOKEN.configured, true);
+  assert.equal(status.TELEGRAM_CHAT_ID.configured, true);
 });

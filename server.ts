@@ -74,6 +74,7 @@ import {
   saveProviderSecrets,
   type ProviderSecretMap,
 } from './src/server/providerSecrets.ts';
+import { sendKantorAITelegramMessage } from './src/server/telegramNotifications.ts';
 import {
   createYoutubeOAuthState,
   decryptYoutubeRefreshToken,
@@ -1141,6 +1142,31 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
         ok: false,
         error: error instanceof Error ? error.message : 'Gagal menghapus API key.',
       });
+    }
+  });
+
+  app.post('/api/telegram/notify', async (req, res) => {
+    let tokenForRedaction = '';
+    try {
+      const secrets = currentProviderSecrets();
+      const botToken = secrets.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
+      tokenForRedaction = botToken;
+      const chatId = secrets.TELEGRAM_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '';
+      if (!botToken || !chatId) {
+        res.status(503).json({ ok: false, error: 'Bot Token dan Chat ID Telegram belum diatur.' });
+        return;
+      }
+      const agent = typeof req.body?.agent === 'string' ? req.body.agent.slice(0, 120) : 'Agen Kantor AI';
+      const status = typeof req.body?.status === 'string' ? req.body.status.slice(0, 80) : 'INFO';
+      const detail = typeof req.body?.detail === 'string' ? req.body.detail.slice(0, 1200) : '';
+      await sendKantorAITelegramMessage({ botToken, chatId, agent, status, detail });
+      res.json({ ok: true });
+    } catch (error) {
+      let message = error instanceof Error ? error.message : 'Telegram gagal mengirim notifikasi.';
+      if (tokenForRedaction) message = message.split(tokenForRedaction).join('[BOT_TOKEN_DIHAPUS]');
+      message = message.replace(/bot\\d+:[A-Za-z0-9_-]+/g, 'bot[BOT_TOKEN_DIHAPUS]');
+      console.warn('Telegram notification failed:', message.slice(0, 220));
+      res.status(502).json({ ok: false, error: message.slice(0, 220) });
     }
   });
 
