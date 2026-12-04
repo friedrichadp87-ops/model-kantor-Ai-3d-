@@ -417,15 +417,14 @@ export function createTelegramWebhookHandler(overrides = {}) {
       const chatId = String(message.chat.id);
       const username = clampText(message.from?.username || "", 100);
 
-      let persistence = null;
-      if (["/status", "/renungan", "/ide", "/setujui"].includes(command)) {
-        persistence = await getPersistence().catch(() => null);
-        if (persistence?.recordCommand) {
-          await withTimeout(
-            persistence.recordCommand({ command, text, username }).catch(() => null),
-            500, null
-          );
-        }
+      // Log every accepted command when Firebase Admin is configured; absence of
+      // credentials must not block help, status, ide, or renungan replies.
+      const persistence = await getPersistence().catch(() => null);
+      if (persistence?.recordCommand) {
+        await withTimeout(
+          persistence.recordCommand({ command, text, username }).catch(() => null),
+          500, null
+        );
       }
 
       const send = async (reply) => {
