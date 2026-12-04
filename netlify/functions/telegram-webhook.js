@@ -90,7 +90,7 @@ async function callGemini(prompt, env, options = {}) {
           ...(options.json ? { responseMimeType: "application/json" } : {}),
         },
       }),
-      signal: AbortSignal.timeout(5200),
+      signal: AbortSignal.timeout(4000),
     }
   );
 
@@ -318,7 +318,7 @@ async function withTimeout(promise, timeoutMs, fallbackValue = null) {
   }
 }
 
-async function sendTelegramDefault({ token, chatId, text, timeoutMs = 1500 }) {
+async function sendTelegramDefault({ token, chatId, text, timeoutMs = 1100 }) {
   const response = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -423,19 +423,19 @@ export function createTelegramWebhookHandler(overrides = {}) {
       // Netlify's synchronous function budget when Firebase is enabled.
       const persistence = await withTimeout(
         getPersistence().catch(() => null),
-        750,
+        500,
         null
       );
       if (persistence?.recordCommand) {
         await withTimeout(
           persistence.recordCommand({ command, text, username }).catch(() => null),
-          500, null
+          250, null
         );
       }
 
       const send = async (reply) => {
         try {
-          await sendTelegram({ token, chatId, text: String(reply || "").slice(0, 3900), timeoutMs: 1500 });
+          await sendTelegram({ token, chatId, text: String(reply || "").slice(0, 3900), timeoutMs: 1100 });
         } catch (error) {
           console.warn("Telegram reply could not be delivered:", error?.name || "Error");
         }
@@ -448,7 +448,7 @@ export function createTelegramWebhookHandler(overrides = {}) {
 
       if (command === "/status") {
         const recent = persistence?.getStatus
-          ? await withTimeout(persistence.getStatus().catch(() => null), 1400, null)
+          ? await withTimeout(persistence.getStatus().catch(() => null), 900, null)
           : null;
         await send(formatStatusMessage(env, persistence, recent));
         return HTTP_OK;
@@ -498,7 +498,7 @@ export function createTelegramWebhookHandler(overrides = {}) {
             saved = await withTimeout(
               persistence.saveDraft({ id: taskId, theme, channel: CHANNELS[0], draft, model: result.model })
                 .then(() => true).catch(() => false),
-              1500, false
+              1000, false
             );
           }
           const preview = [
@@ -540,7 +540,7 @@ export function createTelegramWebhookHandler(overrides = {}) {
         }
         const approved = await withTimeout(
           persistence.approveTask(taskId).catch(() => ({ ok: false, reason: "firestore-error" })),
-          1500,
+          1000,
           { ok: false, reason: "timeout" }
         );
         if (!approved?.ok) {
