@@ -1086,7 +1086,7 @@ export function ProviderSettingsDrawer({
                     onChange={(event) => setDraft((prev) => ({
                       ...prev, openai: { ...prev.openai, ttsModel: event.target.value === 'tts-1' ? 'tts-1' : 'gpt-4o-mini-tts' },
                     }))}
-                    className={`mt-1 w-full rounded-md border px-2.5 py-2 text-xs ${fieldClass}`}
+                    className={`mt-1 w-full rounded-md border px-2.5 py-2 text-xs ${inputSurface}`}
                   >
                     <option value="gpt-4o-mini-tts">gpt-4o-mini-tts · suara ekspresif</option>
                     <option value="tts-1">tts-1 · suara standar</option>
