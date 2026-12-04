@@ -48,6 +48,7 @@ import type { AvSyncCheckReport } from '../office/floor2And3Workflows';
 import type { ProviderConfig, ServerProviderStatus } from '../office/providerConfig';
 import { generateCloudNarration } from '../office/cloudTtsClient';
 import { renderSingleImageNarration } from '../office/browserVideoRenderer';
+import { BrowserVideoRenderer } from './BrowserVideoRenderer';
 import { buildProductionPackageZip } from '../office/productionPackage';
 import {
   YOUTUBE_CHANNELS,
@@ -1952,6 +1953,20 @@ export function ProductionOrchestratorDrawer({
                   </div>
 
                   {packageError && <p role="alert" className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-500">{packageError}</p>}
+                  {runState.input.channelId === 'daily-faith-inspiration' && (
+                    <BrowserVideoRenderer
+                      imageDataUrl={runState.scenes.find((scene) => scene.keyframeDataUrl)?.keyframeDataUrl}
+                      audioDataUrl={runState.narrationAudioDataUrl ?? editorNarrationAudioUrl ?? undefined}
+                      title={runState.storyPlan?.episodeTitle || 'Renungan Hari Ini'}
+                      verseText={runState.scenes[0]?.narrationText || runState.storyPlan?.coreMessage || ''}
+                      durationSeconds={runState.input.durationSeconds}
+                      disabled={running || sceneBusyKey !== null}
+                      onRendered={(artifact) => {
+                        setRunState((prev) => prev ? { ...prev, assembledVideo: artifact } : prev);
+                        updateStage('assemble_video', 'completed', 'Browser Video Renderer berhasil membuat ' + artifact.mimeType + ' (' + formatBytes(artifact.fileSizeBytes) + ').', null);
+                      }}
+                    />
+                  )}
                   {runState.assembledVideo ? (
                     <div className="mt-3 flex justify-center rounded-lg bg-black/90 p-2">
                       <video
