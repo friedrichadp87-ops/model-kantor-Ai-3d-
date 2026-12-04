@@ -108,7 +108,10 @@ export interface ElevenLabsConfig {
   similarityBoost: number;
 }
 
-export interface OpenAIProviderConfig { textModel: string; ttsModel: string; }
+export interface OpenAIProviderConfig {
+  textModel: string;
+  ttsModel: 'tts-1' | 'gpt-4o-mini-tts';
+}
 
 export interface ProviderConfig {
   llmRouting: LlmRoutingMode;
@@ -342,7 +345,7 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
     },
     openai: {
       textModel: typeof openaiRaw.textModel === 'string' && openaiRaw.textModel.trim() ? openaiRaw.textModel.trim().slice(0, 80) : defaults.openai.textModel,
-      ttsModel: typeof openaiRaw.ttsModel === 'string' && openaiRaw.ttsModel.trim() ? openaiRaw.ttsModel.trim().slice(0, 80) : defaults.openai.ttsModel,
+      ttsModel: openaiRaw.ttsModel === 'tts-1' ? 'tts-1' : 'gpt-4o-mini-tts',
     },
     elevenlabs: {
       enabled:
