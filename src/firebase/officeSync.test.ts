@@ -84,6 +84,13 @@ test('payload sanitizers strip undefined, bound string lengths, and match Firest
   assert.equal(settings.channelTemplates['daily-faith-inspiration'].defaultLanguage, 'id');
   assert.equal(settings.channelTemplates['daily-faith-inspiration'].multilingualEnabled, true);
   assert.equal(settings.providerConfig.ollama.baseUrl, 'http://127.0.0.1:11434');
+  assert.equal(settings.providerConfig.llmRouting, 'cloud');
+  assert.equal(settings.providerConfig.voiceProvider, 'cloud');
+  assert.equal(settings.providerConfig.edgeTts.workerUrl, '');
+  assert.deepEqual(settings.providerConfig.openai, {
+    textModel: 'gpt-4.1-mini',
+    ttsModel: 'gpt-4o-mini-tts',
+  });
   assert.equal(settings.providerConfig.elevenlabs.stability, 1);
   assert.equal(settings.providerConfig.elevenlabs.similarityBoost, 0);
 

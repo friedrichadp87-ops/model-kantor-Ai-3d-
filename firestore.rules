@@ -882,7 +882,9 @@ service cloud.firestore {
           'ELEVENLABS_API_KEY',
           'ELEVENLABS_API_KEY_DAILY_FAITH',
           'ELEVENLABS_API_KEY_STORIES_3D',
-          'ELEVENLABS_API_KEY_FACTS_MYSTERIES'
+          'ELEVENLABS_API_KEY_FACTS_MYSTERIES',
+          'OPENAI_API_KEY', 'OPENAI_API_KEY_DAILY_FAITH',
+          'OPENAI_API_KEY_STORIES_3D', 'OPENAI_API_KEY_FACTS_MYSTERIES'
         ])
         && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY')
         && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY_DAILY_FAITH')
@@ -892,6 +894,10 @@ service cloud.firestore {
         && validProviderKeyField(data.apiKeys, 'ELEVENLABS_API_KEY_DAILY_FAITH')
         && validProviderKeyField(data.apiKeys, 'ELEVENLABS_API_KEY_STORIES_3D')
         && validProviderKeyField(data.apiKeys, 'ELEVENLABS_API_KEY_FACTS_MYSTERIES')
+        && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY')
+        && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY_DAILY_FAITH')
+        && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY_STORIES_3D')
+        && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY_FACTS_MYSTERIES')
         && data.updatedAt is timestamp;
     } 
 
@@ -929,13 +935,13 @@ service cloud.firestore {
           data.providerConfig,
           ['llmRouting', 'ollama', 'gemini', 'elevenlabs'],
           [
-            'llmRouting', 'ollama', 'gemini', 'elevenlabs',
+            'llmRouting', 'ollama', 'gemini', 'openai', 'elevenlabs',
             'voiceProvider', 'edgeTts', 'ollamaDevices', 'activeOllamaDeviceId'
           ]
         )
-        && data.providerConfig.llmRouting in ['auto', 'ollama', 'gemini']
+        && data.providerConfig.llmRouting in ['cloud', 'auto', 'ollama', 'gemini']
         && (!('voiceProvider' in data.providerConfig)
-          || data.providerConfig.voiceProvider in ['edge-tts', 'elevenlabs'])
+          || data.providerConfig.voiceProvider in ['cloud', 'edge-tts', 'elevenlabs'])
         && (!('edgeTts' in data.providerConfig) || (
           data.providerConfig.edgeTts is map
           && hasKeys(
@@ -985,6 +991,14 @@ service cloud.firestore {
         && data.providerConfig.gemini.textModel in [
           'gemini-4-hydrogen', 'gemini-3.1-flash-lite'
         ]
+        && (!('openai' in data.providerConfig) || (
+          data.providerConfig.openai is map
+          && hasKeys(data.providerConfig.openai, ['textModel', 'ttsModel'], ['textModel', 'ttsModel'])
+          && data.providerConfig.openai.textModel is string
+          && data.providerConfig.openai.textModel.size() <= 80
+          && data.providerConfig.openai.ttsModel is string
+          && data.providerConfig.openai.ttsModel.size() <= 80
+        ))
         && data.providerConfig.elevenlabs is map
         && hasKeys(
           data.providerConfig.elevenlabs,
@@ -1535,6 +1549,41 @@ service cloud.firestore {
         && request.resource.data.agentId == resource.data.agentId;
 
       allow delete: if false;
+    }
+
+
+    match /users/{uid}/workHistory/{eventId} {
+      allow read: if isGoogleOwner(uid);
+      allow create: if isGoogleOwner(uid) && request.resource.data.ownerUid == uid && request.resource.data.id == eventId && request.resource.data.phase in ['start', 'completed', 'error', 'warning'] && request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 64;
+      allow update, delete: if false;
+    }
+    match /users/{uid}/masterBible/{docId} {
+      allow read: if isGoogleOwner(uid);
+      allow create, update: if isGoogleOwner(uid)
+        && docId == 'meta'
+        && request.resource.data.ownerUid == uid
+        && (!('uploadId' in request.resource.data)
+          || (request.resource.data.uploadId is string && request.resource.data.uploadId.size() <= 100))
+        && request.resource.data.chunkCount is int
+        && request.resource.data.chunkCount >= 0
+        && request.resource.data.chunkCount <= 100;
+      allow delete: if isGoogleOwner(uid) && docId == 'meta';
+    }
+    match /users/{uid}/masterBibleChunks/{chunkId} {
+      allow read: if isGoogleOwner(uid);
+      allow create, update: if isGoogleOwner(uid)
+        && request.resource.data.ownerUid == uid
+        && request.resource.data.verses is map
+        && request.resource.data.verses.size() <= 2500
+        && request.resource.data.chunkIndex is int
+        && request.resource.data.chunkIndex >= 0
+        && request.resource.data.chunkCount is int
+        && request.resource.data.chunkCount >= 1
+        && request.resource.data.chunkCount <= 100
+        && request.resource.data.chunkIndex < request.resource.data.chunkCount
+        && (!('uploadId' in request.resource.data)
+          || (request.resource.data.uploadId is string && request.resource.data.uploadId.size() <= 100));
+      allow delete: if isGoogleOwner(uid);
     }
 
     // ------------------------------------------------------------

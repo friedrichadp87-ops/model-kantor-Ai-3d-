@@ -11,11 +11,15 @@ type SecretKey =
   | 'ELEVENLABS_API_KEY'
   | 'ELEVENLABS_API_KEY_DAILY_FAITH'
   | 'ELEVENLABS_API_KEY_STORIES_3D'
-  | 'ELEVENLABS_API_KEY_FACTS_MYSTERIES';
+  | 'ELEVENLABS_API_KEY_FACTS_MYSTERIES'
+  | 'OPENAI_API_KEY'
+  | 'OPENAI_API_KEY_DAILY_FAITH'
+  | 'OPENAI_API_KEY_STORIES_3D'
+  | 'OPENAI_API_KEY_FACTS_MYSTERIES';
 
 type SecretStatus = Record<SecretKey, {
   configured: boolean;
-  source: 'app' | 'missing';
+  source: 'app' | 'environment' | 'missing';
 }>;
 
 interface StatusResponse {
@@ -45,8 +49,19 @@ const groups: Array<{
     ],
   },
   {
+    title: 'OpenAI API',
+    description: 'Kunci OpenAI untuk fallback penulisan dan suara TTS cadangan jika Gemini atau ElevenLabs sedang limit.',
+    link: 'https://platform.openai.com/api-keys', linkLabel: 'Ambil OpenAI API Key',
+    fields: [
+      { key: 'OPENAI_API_KEY', label: 'Kunci utama / global', helper: 'Dipakai sebagai fallback seluruh lantai.' },
+      { key: 'OPENAI_API_KEY_DAILY_FAITH', label: 'Lantai 1 · Daily Faith & Inspiration', helper: 'Opsional, kuota terpisah.' },
+      { key: 'OPENAI_API_KEY_STORIES_3D', label: 'Lantai 2 · Bible Stories 3D', helper: 'Opsional, kuota terpisah.' },
+      { key: 'OPENAI_API_KEY_FACTS_MYSTERIES', label: 'Lantai 3 · Bible Facts & Mysteries', helper: 'Opsional, kuota terpisah.' },
+    ],
+  },
+  {
     title: 'ElevenLabs API',
-    description: 'Kunci ElevenLabs sebagai provider suara cadangan. Edge-TTS tetap menjadi pilihan utama.',
+    description: 'Kunci ElevenLabs sebagai provider suara utama Cloud TTS. OpenAI TTS menjadi cadangan otomatis.',
     link: 'https://elevenlabs.io/app/settings/api-keys',
     linkLabel: 'Ambil ElevenLabs API Key',
     fields: [
@@ -127,7 +142,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
       if (!response.ok || !data.ok) throw new Error(data.error || 'Gagal menyimpan API key.');
       setValues({});
       setStatus(data);
-      setMessage('API key berhasil disimpan ke Firestore akun Anda. Anda tidak perlu mengatur Environment Variables Netlify.');
+      setMessage('API key berhasil disimpan di Firestore privat akun Anda.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal menyimpan API key.');
     } finally {
@@ -164,7 +179,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
           <div className="min-w-0 flex-1">
             <h3 className="text-xs font-bold">API Provider Manager · Pusat Kunci API</h3>
             <p className={'mt-1 text-[11px] leading-relaxed ' + muted}>
-              Tempel semua kunci di sini. Kantor AI menyimpannya pada ruang Firestore pribadi milik akun Google Anda; tidak perlu menyalin API key ke Netlify atau AI Studio Secrets.
+              Tempel kunci di sini untuk menyimpannya pada Firestore privat akun Google Anda, atau atur melalui Environment Variables Netlify. Status akan menunjukkan sumber kunci tanpa pernah menampilkan nilainya.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px]">
@@ -204,8 +219,10 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
                   <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
                     <label htmlFor={'secret-' + field.key} className="text-[11px] font-semibold">{field.label}</label>
                     <span className="text-[10px]">
-                      {itemStatus?.configured
+                      {itemStatus?.source === 'app'
                         ? <span className="text-emerald-500">● Tersimpan di akun</span>
+                        : itemStatus?.source === 'environment'
+                        ? <span className="text-sky-500">● Environment Netlify</span>
                         : <span className={muted}>○ Belum diisi</span>}
                     </span>
                   </div>
@@ -216,7 +233,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
                       autoComplete="new-password"
                       value={values[field.key] ?? ''}
                       onChange={(event) => setValues((prev) => ({ ...prev, [field.key]: event.target.value }))}
-                      placeholder={itemStatus?.configured ? 'Kunci sudah tersimpan · tempel kunci baru untuk mengganti' : 'Tempel API key di sini'}
+                      placeholder={itemStatus?.source === 'environment' ? 'Kunci di Environment Netlify · opsional tempel untuk menimpa di akun' : itemStatus?.configured ? 'Kunci sudah tersimpan · tempel kunci baru untuk mengganti' : 'Tempel API key di sini'}
                       className={'min-w-0 flex-1 rounded-md border px-2 py-1.5 font-mono text-[11px] ' + input}
                     />
                     <button

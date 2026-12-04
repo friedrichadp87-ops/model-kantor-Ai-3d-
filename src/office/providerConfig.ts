@@ -1,6 +1,6 @@
 import type { ChannelKeySlotStatus } from './productionPipeline';
 
-export type LlmRoutingMode = 'auto' | 'ollama' | 'gemini';
+export type LlmRoutingMode = 'cloud' | 'auto' | 'ollama' | 'gemini';
 export type OllamaConnectionMode = 'proxy' | 'browser';
 export type GeminiTextModelId = 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite';
 export type ElevenLabsModelId =
@@ -16,7 +16,7 @@ export const EDGE_TTS_VOICE_PRESETS = [
 ] as const;
 
 export type EdgeTtsVoiceId = (typeof EDGE_TTS_VOICE_PRESETS)[number]['id'];
-export type VoiceProvider = 'edge-tts' | 'elevenlabs';
+export type VoiceProvider = 'cloud' | 'edge-tts' | 'elevenlabs';
 
 export interface EdgeTtsConfig {
   workerUrl: string;
@@ -108,6 +108,11 @@ export interface ElevenLabsConfig {
   similarityBoost: number;
 }
 
+export interface OpenAIProviderConfig {
+  textModel: string;
+  ttsModel: 'tts-1' | 'gpt-4o-mini-tts';
+}
+
 export interface ProviderConfig {
   llmRouting: LlmRoutingMode;
   voiceProvider: VoiceProvider;
@@ -116,6 +121,7 @@ export interface ProviderConfig {
   ollamaDevices: OllamaDeviceConfig[];
   activeOllamaDeviceId: string | null;
   gemini: GeminiProviderConfig;
+  openai: OpenAIProviderConfig;
   elevenlabs: ElevenLabsConfig;
 }
 
@@ -194,9 +200,9 @@ export const ELEVENLABS_VOICE_PRESETS = [
 
 export function createDefaultProviderConfig(): ProviderConfig {
   return {
-    llmRouting: 'auto',
+    llmRouting: 'cloud',
     ollama: {
-      enabled: true,
+      enabled: false,
       baseUrl: 'http://127.0.0.1:11434',
       model: 'llama3.2',
       connectionMode: 'proxy',
@@ -206,9 +212,10 @@ export function createDefaultProviderConfig(): ProviderConfig {
     gemini: {
       textModel: 'gemini-4-hydrogen',
     },
-    voiceProvider: 'edge-tts',
+    voiceProvider: 'cloud',
+    openai: { textModel: 'gpt-4.1-mini', ttsModel: 'gpt-4o-mini-tts' },
     edgeTts: {
-      workerUrl: 'http://127.0.0.1:8765',
+      workerUrl: '',
       voice: 'id-ID-ArdiNeural',
       rate: '-5%',
       pitch: '+0Hz',
@@ -260,10 +267,7 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
   const obj = raw as Record<string, unknown>;
 
   const routingRaw = obj.llmRouting;
-  const llmRouting: LlmRoutingMode =
-    routingRaw === 'auto' || routingRaw === 'ollama' || routingRaw === 'gemini'
-      ? routingRaw
-      : defaults.llmRouting;
+  const llmRouting: LlmRoutingMode = routingRaw === 'ollama' && obj.allowLocalProviders === true ? 'ollama' : 'cloud';
 
   const ollamaRaw = (obj.ollama && typeof obj.ollama === 'object'
     ? obj.ollama
@@ -289,7 +293,8 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
     rate: typeof edgeRaw.rate === 'string' ? edgeRaw.rate : defaults.edgeTts.rate,
     pitch: typeof edgeRaw.pitch === 'string' ? edgeRaw.pitch : defaults.edgeTts.pitch,
   });
-  const voiceProvider: VoiceProvider = obj.voiceProvider === 'elevenlabs' ? 'elevenlabs' : 'edge-tts';
+  const voiceProvider: VoiceProvider = 'cloud';
+  const openaiRaw = (obj.openai && typeof obj.openai === 'object' ? obj.openai : {}) as Record<string, unknown>;
 
   const rawDevices = Array.isArray(obj.ollamaDevices) ? obj.ollamaDevices : [];
   const seenDeviceIds = new Set<string>();
@@ -319,10 +324,9 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
   return {
     llmRouting,
     voiceProvider,
-    edgeTts: edgeSettings.ok ? edgeSettings.value : defaults.edgeTts,
+    edgeTts: { ...(edgeSettings.ok ? edgeSettings.value : defaults.edgeTts), workerUrl: '' },
     ollama: {
-      enabled:
-        typeof ollamaRaw.enabled === 'boolean' ? ollamaRaw.enabled : defaults.ollama.enabled,
+      enabled: obj.allowLocalProviders === true && ollamaRaw.enabled === true,
       baseUrl: normalizedUrl.ok ? normalizedUrl.url : defaults.ollama.baseUrl,
       model:
         typeof ollamaRaw.model === 'string' && ollamaRaw.model.trim()
@@ -338,6 +342,10 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
         : null,
     gemini: {
       textModel: geminiModel,
+    },
+    openai: {
+      textModel: typeof openaiRaw.textModel === 'string' && openaiRaw.textModel.trim() ? openaiRaw.textModel.trim().slice(0, 80) : defaults.openai.textModel,
+      ttsModel: openaiRaw.ttsModel === 'tts-1' ? 'tts-1' : 'gpt-4o-mini-tts',
     },
     elevenlabs: {
       enabled:
@@ -362,16 +370,19 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
 export function validateProviderConfig(
   cfg: ProviderConfig
 ): { ok: true; value: ProviderConfig } | { ok: false; error: string } {
-  const urlCheck = normalizeOllamaBaseUrl(cfg.ollama.baseUrl);
+  const urlCheck = cfg.llmRouting === 'ollama'
+    ? normalizeOllamaBaseUrl(cfg.ollama.baseUrl)
+    : { ok: true as const, url: createDefaultProviderConfig().ollama.baseUrl };
   if (!urlCheck.ok) return urlCheck;
 
-  const model = cfg.ollama.model.trim();
-  if (model.length < 2 || model.length > 80) {
+  const modelCandidate = String(cfg.ollama.model || '').trim();
+  const model = cfg.llmRouting === 'ollama' ? modelCandidate : createDefaultProviderConfig().ollama.model;
+  if (cfg.llmRouting === 'ollama' && (model.length < 2 || model.length > 80)) {
     return { ok: false, error: 'Nama model Ollama harus 2–80 karakter (contoh: llama3.2).' };
   }
 
   const edgeCheck = validateEdgeTtsSettings(cfg.edgeTts);
-  if (cfg.voiceProvider === 'edge-tts' && !edgeCheck.ok) return edgeCheck;
+  // Legacy Edge-TTS settings are optional in Cloud Only mode.
   const validatedEdgeTts = edgeCheck.ok ? edgeCheck.value : createDefaultProviderConfig().edgeTts;
 
   const voiceId = cfg.elevenlabs.voiceId.trim();
@@ -390,7 +401,7 @@ export function validateProviderConfig(
     ok: true,
     value: {
       ...cfg,
-      voiceProvider: cfg.voiceProvider === 'edge-tts' ? 'edge-tts' : 'elevenlabs',
+      voiceProvider: 'cloud',
       edgeTts: validatedEdgeTts,
       ollama: {
         ...cfg.ollama,
@@ -410,9 +421,8 @@ export function validateProviderConfig(
 export type ExecutionProviderStep = 'ollama' | 'gemini';
 
 export function resolveLlmExecutionOrder(cfg: ProviderConfig): ExecutionProviderStep[] {
-  if (cfg.llmRouting === 'gemini') return ['gemini'];
-  if (cfg.llmRouting === 'ollama') return ['ollama'];
-  return cfg.ollama.enabled ? ['ollama', 'gemini'] : ['gemini'];
+  if (cfg.llmRouting === 'ollama' && cfg.ollama.enabled) return ['ollama', 'gemini'];
+  return ['gemini']; // OpenAI fallback is handled server-side.
 }
 
 export function validateElevenLabsTtsRequest(input: {
@@ -434,8 +444,8 @@ export function validateElevenLabsTtsRequest(input: {
     }
   | { ok: false; error: string } {
   const text = typeof input.text === 'string' ? input.text.trim() : '';
-  if (text.length < 3 || text.length > 800) {
-    return { ok: false, error: 'Teks narasi TTS harus antara 3 hingga 800 karakter.' };
+  if (text.length < 3 || text.length > 4000) {
+    return { ok: false, error: 'Teks narasi TTS harus 3–4.000 karakter per segmen Cloud.' };
   }
   const voiceId = typeof input.voiceId === 'string' ? input.voiceId.trim() : '';
   if (!/^[a-zA-Z0-9_-]{3,80}$/.test(voiceId)) {

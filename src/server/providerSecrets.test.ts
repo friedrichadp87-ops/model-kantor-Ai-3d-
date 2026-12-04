@@ -23,7 +23,7 @@ test('all Gemini and ElevenLabs API key slots round-trip through Firestore map v
   const encoded = encodeProviderSecretMap(secrets);
   assert.deepEqual(decodeProviderSecretMap(encoded), secrets);
   assert.equal(JSON.stringify(encoded).includes('GEMINI_API_KEY'), true);
-  assert.equal(PROVIDER_SECRET_KEYS.length, 8);
+  assert.equal(PROVIDER_SECRET_KEYS.length, 12);
 });
 
 test('status reports only whether each key is saved, never its value', () => {
@@ -31,6 +31,9 @@ test('status reports only whether each key is saved, never its value', () => {
   const status = getProviderSecretStatus({ GEMINI_API_KEY: secret });
   assert.deepEqual(status.GEMINI_API_KEY, { configured: true, source: 'app' });
   assert.deepEqual(status.ELEVENLABS_API_KEY, { configured: false, source: 'missing' });
+  const envStatus = getProviderSecretStatus({}, { OPENAI_API_KEY: 'sk-test-env-secret-123' });
+  assert.deepEqual(envStatus.OPENAI_API_KEY, { configured: true, source: 'environment' });
+  assert.equal(JSON.stringify(envStatus).includes('sk-test-env-secret-123'), false);
   assert.equal(JSON.stringify(status).includes(secret), false);
 });
 
@@ -109,4 +112,9 @@ test('saveProviderSecrets writes keys to the authenticated account Firestore doc
     if (originalProjectId === undefined) delete process.env.FIREBASE_PROJECT_ID;
     else process.env.FIREBASE_PROJECT_ID = originalProjectId;
   }
+});
+
+test('provider secret store accepts an account-scoped OpenAI key', () => {
+  const value = validateProviderSecretInput({ OPENAI_API_KEY: 'sk-test-openai-secret-123' });
+  assert.equal(value.OPENAI_API_KEY, 'sk-test-openai-secret-123');
 });

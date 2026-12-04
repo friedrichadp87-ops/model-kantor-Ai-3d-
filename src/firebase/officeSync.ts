@@ -30,11 +30,47 @@ export const FIRESTORE_PATHS = {
     `users/${uid}/masterBibleChunks/${formatMasterBibleChunkId(chunkIndex)}`,
 } as const;
 
-export const MASTER_BIBLE_FIRESTORE_RULES_SNIPPET = `match /users/{userId}/masterBible/{docId} {
-  allow read, write: if request.auth != null && request.auth.uid == userId;
+export const MASTER_BIBLE_FIRESTORE_RULES_SNIPPET = `function isOfficeGoogleOwner(uid) {
+  return request.auth != null
+    && request.auth.uid == uid
+    && request.auth.token.firebase.sign_in_provider == 'google.com';
+}
+match /users/{userId}/workHistory/{eventId} {
+  allow read: if isOfficeGoogleOwner(userId);
+  allow create: if isOfficeGoogleOwner(userId)
+    && request.resource.data.ownerUid == userId
+    && request.resource.data.id == eventId
+    && request.resource.data.phase in ['start', 'completed', 'error', 'warning']
+    && request.resource.data.createdAt is string;
+  allow update, delete: if false;
+}
+match /users/{userId}/masterBible/{docId} {
+  allow read: if isOfficeGoogleOwner(userId);
+  allow create, update: if isOfficeGoogleOwner(userId)
+    && docId == 'meta'
+    && request.resource.data.ownerUid == userId
+    && request.resource.data.chunkCount is int
+    && request.resource.data.chunkCount >= 0
+    && request.resource.data.chunkCount <= 100
+    && (!('uploadId' in request.resource.data)
+      || (request.resource.data.uploadId is string && request.resource.data.uploadId.size() <= 100));
+  allow delete: if isOfficeGoogleOwner(userId) && docId == 'meta';
 }
 match /users/{userId}/masterBibleChunks/{chunkId} {
-  allow read, write: if request.auth != null && request.auth.uid == userId;
+  allow read: if isOfficeGoogleOwner(userId);
+  allow create, update: if isOfficeGoogleOwner(userId)
+    && request.resource.data.ownerUid == userId
+    && request.resource.data.verses is map
+    && request.resource.data.verses.size() <= 2500
+    && request.resource.data.chunkIndex is int
+    && request.resource.data.chunkIndex >= 0
+    && request.resource.data.chunkCount is int
+    && request.resource.data.chunkCount >= 1
+    && request.resource.data.chunkCount <= 100
+    && request.resource.data.chunkIndex < request.resource.data.chunkCount
+    && (!('uploadId' in request.resource.data)
+      || (request.resource.data.uploadId is string && request.resource.data.uploadId.size() <= 100));
+  allow delete: if isOfficeGoogleOwner(userId);
 }`;
 
 export interface WorkHistoryRecord {
@@ -238,7 +274,7 @@ export function sanitizeWorkspaceSettingsPayload(
       llmRouting: providerConfig.llmRouting,
       voiceProvider: providerConfig.voiceProvider,
       edgeTts: {
-        workerUrl: clampString(providerConfig.edgeTts.workerUrl, 512),
+        workerUrl: '',
         voice: providerConfig.edgeTts.voice,
         rate: clampString(providerConfig.edgeTts.rate, 8),
         pitch: clampString(providerConfig.edgeTts.pitch, 8),
@@ -259,6 +295,10 @@ export function sanitizeWorkspaceSettingsPayload(
         : null,
       gemini: {
         textModel: providerConfig.gemini.textModel,
+      },
+      openai: {
+        textModel: clampString(providerConfig.openai.textModel, 80),
+        ttsModel: providerConfig.openai.ttsModel === 'tts-1' ? 'tts-1' : 'gpt-4o-mini-tts',
       },
       elevenlabs: {
         enabled: Boolean(providerConfig.elevenlabs.enabled),
