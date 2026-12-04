@@ -19,6 +19,7 @@ import {
   Sparkles,
   Volume2,
   Youtube,
+  Send,
   X,
 } from 'lucide-react';
 import { auth, firebaseConfig, type FirestoreSyncStatus } from '../firebase/client';
@@ -42,10 +43,11 @@ import {
 import type { LightingPreset } from '../office/types';
 import { YoutubeSettingsPanel } from './YoutubeSettingsPanel';
 import { ProviderSecretsManager } from './ProviderSecretsManager';
+import { TelegramNotificationsPanel } from './TelegramNotificationsPanel';
 import { OllamaDeviceManager } from './OllamaDeviceManager';
 
 
-export type ProviderTab = 'ollama' | 'devices' | 'secrets' | 'gemini' | 'elevenlabs' | 'firebase' | 'youtube';
+export type ProviderTab = 'ollama' | 'devices' | 'secrets' | 'gemini' | 'elevenlabs' | 'firebase' | 'youtube' | 'telegram';
 
 interface ProviderSettingsDrawerProps {
   lighting: LightingPreset;
@@ -470,6 +472,7 @@ export function ProviderSettingsDrawer({
               { id: 'elevenlabs', label: 'Suara & TTS', Icon: Volume2 },
               { id: 'firebase', label: 'Firebase Console', Icon: Cloud },
               { id: 'youtube', label: 'YouTube OAuth', Icon: Youtube },
+              { id: 'telegram', label: 'Notifikasi Telegram', Icon: Send },
             ] as const
           ).map(({ id, label, Icon }) => {
             const active = activeTab === id;
@@ -579,6 +582,7 @@ export function ProviderSettingsDrawer({
         )}
 
         {activeTab === 'secrets' && <ProviderSecretsManager lighting={lighting} />}
+        {activeTab === 'telegram' && <TelegramNotificationsPanel lighting={lighting} />}
 
         {activeTab === 'ollama' && (
           <div className="space-y-3">
