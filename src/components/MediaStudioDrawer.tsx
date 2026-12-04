@@ -242,7 +242,10 @@ export function MediaStudioDrawer({
     const channelId = activeFloorId === 1 ? 'daily-faith-inspiration' : activeFloorId === 2 ? 'bible-stories-3d' : 'bible-facts-mysteries';
     onVoiceSynthesisEvent('start', 'Membuat audio narasi Cloud TTS dari Video Editor');
     try {
-      const result = await generateCloudNarration(text, { channelId });
+      const result = await generateCloudNarration(text, {
+        channelId,
+        ...(providerConfig.elevenlabs.voiceId !== '21m00Tcm4TlvDq8ikWAM' ? { voiceId: providerConfig.elevenlabs.voiceId } : {}),
+      });
       setNarrationAudioUrl(result.dataUrl);
       onVoiceSynthesisEvent('done', 'Cloud TTS selesai (' + result.providerUsed.join(' + ') + ')');
     } catch (error) {

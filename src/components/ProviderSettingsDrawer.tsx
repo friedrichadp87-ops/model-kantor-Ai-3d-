@@ -371,7 +371,7 @@ export function ProviderSettingsDrawer({
       const res = await authenticatedApiFetch('/api/cloud-tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...check.value, channelId: 'daily-faith-inspiration', gender: 'male' }),
+        body: JSON.stringify({ ...check.value, voiceId: draft.elevenlabs.voiceId === '21m00Tcm4TlvDq8ikWAM' ? 'ErXwobaYiN019PkySvjV' : check.value.voiceId, channelId: 'daily-faith-inspiration', gender: 'male' }),
       });
       const data = (await res.json()) as { dataUrl?: string; error?: string };
       if (!res.ok || !data.dataUrl) {

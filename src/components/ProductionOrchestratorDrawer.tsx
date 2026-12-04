@@ -323,7 +323,7 @@ export function ProductionOrchestratorDrawer({
     try {
       const result = await generateCloudNarration(runState.scriptArc.fullNarrationScript, {
         channelId: runState.input.channelId,
-        voiceId: providerConfig.elevenlabs.voiceId || resolveChannelKeySlot(runState.input.channelId).voicePresetId,
+        voiceId: providerConfig.elevenlabs.voiceId === '21m00Tcm4TlvDq8ikWAM' ? resolveChannelKeySlot(runState.input.channelId).voicePresetId : providerConfig.elevenlabs.voiceId,
         modelId: providerConfig.elevenlabs.modelId === 'eleven_flash_v2_5' ? 'eleven_flash_v2_5' : 'eleven_multilingual_v2',
         stability: providerConfig.elevenlabs.stability,
         similarityBoost: providerConfig.elevenlabs.similarityBoost,
@@ -670,7 +670,7 @@ export function ProductionOrchestratorDrawer({
         try {
           const cloudAudio = await generateCloudNarration(workingScriptArc.fullNarrationScript, {
             channelId: input.channelId,
-            voiceId: providerConfig.elevenlabs.voiceId || resolveChannelKeySlot(input.channelId).voicePresetId,
+            voiceId: providerConfig.elevenlabs.voiceId === '21m00Tcm4TlvDq8ikWAM' ? resolveChannelKeySlot(input.channelId).voicePresetId : providerConfig.elevenlabs.voiceId,
             modelId: providerConfig.elevenlabs.modelId === 'eleven_flash_v2_5' ? 'eleven_flash_v2_5' : 'eleven_multilingual_v2',
             stability: providerConfig.elevenlabs.stability,
             similarityBoost: providerConfig.elevenlabs.similarityBoost,
