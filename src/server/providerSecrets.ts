@@ -137,7 +137,15 @@ async function readStoredSecrets(uid: string, token: string): Promise<ProviderSe
   const raw = (await response.json()) as FirestoreDocument;
   const fields = raw.fields ?? {};
   const apiKeys = fields.apiKeys?.mapValue?.fields;
-  return decodeProviderSecretMap(apiKeys);
+  const decoded = decodeProviderSecretMap(apiKeys);
+
+  // One-time migration: remove credentials saved by the earlier Telegram Settings
+  // panel. Telegram credentials are now read exclusively from Netlify Environment
+  // Variables, so they must not remain in the private provider vault.
+  if (apiKeys && ('TELEGRAM_BOT_TOKEN' in apiKeys || 'TELEGRAM_CHAT_ID' in apiKeys)) {
+    await writeStoredSecrets(uid, token, decoded);
+  }
+  return decoded;
 }
 
 async function writeStoredSecrets(uid: string, token: string, secrets: ProviderSecretMap): Promise<void> {
