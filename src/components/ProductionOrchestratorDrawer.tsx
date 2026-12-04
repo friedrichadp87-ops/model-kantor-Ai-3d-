@@ -316,7 +316,7 @@ export function ProductionOrchestratorDrawer({
       setCloudTtsError('Naskah narasi belum tersedia.');
       return;
     }
-    setCloudTtsBusy(true); setEdgeTtsError(null); activeRunIdRef.current = runState.id;
+    setCloudTtsBusy(true); setCloudTtsError(null); activeRunIdRef.current = runState.id;
     const bp = getChannelWorkflowBlueprint(runState.input.channelId);
     updateStage('narration_audio', 'running', 'Membuat suara narasi melalui Cloud TTS (ElevenLabs → OpenAI)...');
     runStageEvent(bp, 'narration_audio', 'start', 'Cloud TTS');
@@ -334,9 +334,9 @@ export function ProductionOrchestratorDrawer({
       runStageEvent(bp, 'narration_audio', 'done', result.providerUsed.join(' + '));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Gagal membuat audio Cloud TTS.';
-      setEdgeTtsError(message); updateStage('narration_audio', 'error', message);
+      setCloudTtsError(message); updateStage('narration_audio', 'error', message);
       runStageEvent(bp, 'narration_audio', 'error', message);
-    } finally { setEdgeTtsBusy(false); }
+    } finally { setCloudTtsBusy(false); }
   };
 
 
@@ -1704,10 +1704,10 @@ export function ProductionOrchestratorDrawer({
                             disabled={cloudTtsBusy || running}
                             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-60 ${isDark ? 'bg-sky-600 hover:bg-sky-500' : 'bg-slate-900 hover:bg-slate-800'}`}
                           >
-                            {edgeTtsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Volume2 className="h-3.5 w-3.5" />}
-                            {edgeTtsBusy ? 'Membuat audio narasi...' : 'Buat Audio Narasi (Cloud TTS)'}
+                            {cloudTtsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Volume2 className="h-3.5 w-3.5" />}
+                            {cloudTtsBusy ? 'Membuat audio narasi...' : 'Buat Audio Narasi (Cloud TTS)'}
                           </button>
-                          {cloudTtsError && <p role="alert" className="text-[11px] text-rose-500">{edgeTtsError}</p>}
+                          {cloudTtsError && <p role="alert" className="text-[11px] text-rose-500">{cloudTtsError}</p>}
                         </div>
                       )}
                     </div>

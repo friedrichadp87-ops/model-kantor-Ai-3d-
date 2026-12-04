@@ -50,5 +50,10 @@ export async function buildProductionPackageZip(files: ProductionPackageFile[]):
     u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length),
     u32(centralDirectory.length), u32(localOffset), u16(0),
   ]);
-  return new Blob([join(localParts), centralDirectory, end], { type: 'application/zip' });
+  const allBytes = join([join(localParts), centralDirectory, end]);
+  const buffer = allBytes.buffer.slice(
+    allBytes.byteOffset,
+    allBytes.byteOffset + allBytes.byteLength
+  ) as ArrayBuffer;
+  return new Blob([buffer], { type: 'application/zip' });
 }
