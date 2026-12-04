@@ -298,7 +298,7 @@ export function sanitizeWorkspaceSettingsPayload(
       },
       openai: {
         textModel: clampString(providerConfig.openai.textModel, 80),
-        ttsModel: clampString(providerConfig.openai.ttsModel, 80),
+        ttsModel: providerConfig.openai.ttsModel === 'tts-1' ? 'tts-1' : 'gpt-4o-mini-tts',
       },
       elevenlabs: {
         enabled: Boolean(providerConfig.elevenlabs.enabled),
