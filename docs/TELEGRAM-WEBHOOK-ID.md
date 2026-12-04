@@ -40,6 +40,10 @@ Firebase Admin berjalan hanya di server Netlify. Firestore Security Rules tidak 
 
 Perintah persetujuan mengubah status Telegram task menjadi `approved`, mengubah item antrean menjadi `Dalam Produksi`, dan menambahkan entri riwayat baru. Dokumen riwayat lama tetap append-only.
 
+### Kredensial Telegram versi lama
+
+Versi aplikasi sebelumnya menyediakan penyimpanan Bot Token dan Chat ID di vault Firestore. Fitur dua arah yang baru tidak lagi membaca kedua nilai itu. Setelah deploy, pemuatan vault berikutnya akan menulis ulang dokumen provider rahasia tanpa field Telegram lama. Untuk memastikan tidak ada kredensial Telegram lama tertinggal, login ke aplikasi setelah deployment dan periksa bahwa status Settings hanya membaca Environment Variables Netlify. Jangan menyalin kembali token lama ke Firestore.
+
 ## 2. Daftarkan webhook Telegram
 
 Setelah Netlify berhasil deploy, daftarkan URL webhook dengan Bot API `setWebhook`. Dari PowerShell, masukkan Bot Token dan Webhook Secret ketika diminta (jangan simpan nilainya ke file):
