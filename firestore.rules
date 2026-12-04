@@ -871,13 +871,6 @@ service cloud.firestore {
           && data[field].size() <= 4096);
     }
 
-    function validProviderChatIdField(data, field) {
-      return !(field in data)
-        || (data[field] is string
-          && data[field].size() >= 1
-          && data[field].size() <= 128);
-    }
-
     function validProviderSecretVault(data) {
       return hasKeys(data, ['apiKeys', 'updatedAt'], ['apiKeys', 'updatedAt'])
         && data.apiKeys is map
@@ -891,8 +884,7 @@ service cloud.firestore {
           'ELEVENLABS_API_KEY_STORIES_3D',
           'ELEVENLABS_API_KEY_FACTS_MYSTERIES',
           'OPENAI_API_KEY', 'OPENAI_API_KEY_DAILY_FAITH',
-          'OPENAI_API_KEY_STORIES_3D', 'OPENAI_API_KEY_FACTS_MYSTERIES',
-          'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'
+          'OPENAI_API_KEY_STORIES_3D', 'OPENAI_API_KEY_FACTS_MYSTERIES'
         ])
         && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY')
         && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY_DAILY_FAITH')
@@ -906,8 +898,6 @@ service cloud.firestore {
         && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY_DAILY_FAITH')
         && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY_STORIES_3D')
         && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY_FACTS_MYSTERIES')
-        && validProviderKeyField(data.apiKeys, 'TELEGRAM_BOT_TOKEN')
-        && validProviderChatIdField(data.apiKeys, 'TELEGRAM_CHAT_ID')
         && data.updatedAt is timestamp;
     } 
 
