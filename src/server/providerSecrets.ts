@@ -143,7 +143,14 @@ async function readStoredSecrets(uid: string, token: string): Promise<ProviderSe
   // panel. Telegram credentials are now read exclusively from Netlify Environment
   // Variables, so they must not remain in the private provider vault.
   if (apiKeys && ('TELEGRAM_BOT_TOKEN' in apiKeys || 'TELEGRAM_CHAT_ID' in apiKeys)) {
-    await writeStoredSecrets(uid, token, decoded);
+    try {
+      await writeStoredSecrets(uid, token, decoded);
+    } catch (error) {
+      // Do not prevent existing Gemini/ElevenLabs/OpenAI keys from loading if a
+      // legacy Firestore document cannot be migrated on the first request.
+      // The removed Telegram fields are never returned or used by this app.
+      console.warn('Legacy Telegram provider fields could not be cleaned automatically:', error instanceof Error ? error.message.slice(0, 180) : 'Unknown error');
+    }
   }
   return decoded;
 }
