@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { BUILDING_FLOORS, type FloorId } from '../office/buildingFloors';
 import type { ProviderConfig } from '../office/providerConfig';
-import { buildEdgeTtsPayload, generateEdgeTtsAudio } from '../office/edgeTtsClient';
+import { generateCloudNarration } from '../office/cloudTtsClient';
 import type { LightingPreset } from '../office/types';
 import {
   ALLOWED_IMAGE_ASPECTS,
@@ -236,29 +236,17 @@ export function MediaStudioDrawer({
       setNarrationError('Naskah narasi harus berisi 3 sampai 80.000 karakter.');
       return;
     }
-    if (providerConfig.voiceProvider !== 'edge-tts') {
-      setNarrationError('Pilih Edge-TTS pada Pengaturan → Suara & TTS untuk menggunakan tombol ini.');
-      return;
-    }
-
     setNarrationBusy(true);
     setNarrationError(null);
     setNarrationAudioUrl(null);
-    onVoiceSynthesisEvent('start', 'Membuat audio narasi Edge-TTS dari Video Editor');
+    const channelId = activeFloorId === 1 ? 'daily-faith-inspiration' : activeFloorId === 2 ? 'bible-stories-3d' : 'bible-facts-mysteries';
+    onVoiceSynthesisEvent('start', 'Membuat audio narasi Cloud TTS dari Video Editor');
     try {
-      const settings = providerConfig.edgeTts;
-      const payload = buildEdgeTtsPayload(
-        `editor-${Date.now()}`,
-        settings.voice,
-        settings.rate,
-        settings.pitch,
-        [{ role: 'narator', voice: settings.voice, text, pauseMs: 0 }]
-      );
-      const result = await generateEdgeTtsAudio(settings.workerUrl, payload);
+      const result = await generateCloudNarration(text, { channelId });
       setNarrationAudioUrl(result.dataUrl);
-      onVoiceSynthesisEvent('done', 'Audio Edge-TTS selesai dari Video Editor');
+      onVoiceSynthesisEvent('done', 'Cloud TTS selesai (' + result.providerUsed.join(' + ') + ')');
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Gagal membuat audio narasi Edge-TTS.';
+      const message = error instanceof Error ? error.message : 'Gagal membuat audio Cloud TTS.';
       setNarrationError(message);
       onVoiceSynthesisEvent('error', message);
     } finally {
