@@ -74,6 +74,22 @@ test('/start and /bantu return help without Firebase Admin configured', async ()
   assert.match(replies[0], /sinkronisasi Firestore belum aktif/i);
 });
 
+test('/status reports cloud mode and Gemini readiness without Firebase Admin', async () => {
+  const replies: string[] = [];
+  const handler = createTelegramWebhookHandler({
+    env,
+    sendTelegram: captureSender(replies),
+    getPersistence: async () => null,
+  });
+
+  const response = await handler(telegramEvent('/status'));
+  assert.equal(response.statusCode, 200);
+  assert.match(replies[0], /Mode: 100% AI Cloud/);
+  assert.match(replies[0], /Gemini API: Siap/);
+  assert.match(replies[0], /Firebase Admin: Belum aktif/);
+  assert.match(replies[0], /sinkronisasi Firestore belum aktif/i);
+});
+
 test('/ide works without Firebase Admin and returns five ideas', async () => {
   const replies: string[] = [];
   let receivedPrompt = '';
