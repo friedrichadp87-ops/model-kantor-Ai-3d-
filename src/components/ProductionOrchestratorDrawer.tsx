@@ -1070,64 +1070,6 @@ export function ProductionOrchestratorDrawer({
     }
   };
 
-  const publishYoutubeVideo = async (
-    source: { id: string; channelId: ShortsChannelId; assembledVideo?: AssembledVideoArtifact; youtubeMetadata?: PipelineYoutubeMetadata; finalQc?: FinalQcReport },
-    automatic: boolean
-  ) => {
-    if (!source.assembledVideo?.dataUrl || !source.youtubeMetadata || !source.finalQc?.readyForYoutubeUpload) {
-      if (!automatic) setYoutubeUploadError('Video final dan QC LULUS wajib tersedia sebelum upload.');
-      return;
-    }
-    if (youtubeUploadBusy || uploadedRunId === source.id) return;
-    setYoutubeUploadBusy(true); setYoutubeUploadError(null); setYoutubeUploadResult(null);
-    try {
-      const firebaseUser = auth.currentUser;
-      if (!firebaseUser) throw new Error('Sesi Kantor AI berakhir. Masuk kembali sebelum upload YouTube.');
-      const firebaseToken = await firebaseUser.getIdToken();
-      const workerBase = providerConfig.edgeTts.workerUrl.trim().replace(/\/+$/, '');
-      if (!workerBase) throw new Error('Windows Production Worker belum diatur. Isi URL Worker pada Pengaturan Provider / Cloud TTS.');
-      const workerHeaders = { Authorization: 'Bearer ' + firebaseToken };
-      const statusResponse = await fetch(workerBase + '/api/youtube/status?channelId=' + encodeURIComponent(source.channelId), {
-        cache: 'no-store',
-        headers: workerHeaders,
-      });
-      const statusData = await statusResponse.json() as { connection?: { status?: string; message?: string }; message?: string };
-      if (!statusResponse.ok) throw new Error(statusData.message || 'Tidak dapat membaca koneksi Desktop OAuth pada Cloud API.');
-      if (statusData.connection?.status !== 'connected') {
-        if (automatic) { setSavedNotice('QC lulus; upload otomatis menunggu channel dihubungkan melalui Desktop OAuth Cloud API.'); return; }
-        throw new Error(statusData.connection?.message || 'Hubungkan channel YouTube melalui Desktop OAuth di Windows Production Worker terlebih dahulu.');
-      }
-      const settingsResponse = await fetch(workerBase + '/api/workforce/settings', { cache: 'no-store', headers: workerHeaders });
-      const settingsData = await settingsResponse.json() as { autoUploadAfterQC?: boolean; privacyStatus?: 'private' | 'unlisted' | 'public'; message?: string };
-      if (!settingsResponse.ok) throw new Error(settingsData.message || 'Tidak dapat membaca pengaturan upload pada Cloud API.');
-      if (automatic && !settingsData.autoUploadAfterQC) return;
-      const result = await uploadVideoToYoutube({
-        channelId: source.channelId,
-        videoDataUrl: source.assembledVideo.dataUrl,
-        metadata: source.youtubeMetadata,
-        privacyStatus: 'unlisted',
-        runId: source.id,
-        workerBaseUrl: workerBase,
-        automatic,
-      });
-      setYoutubeUploadResult(result);
-      if (result.warnings.length === 0) setUploadedRunId(source.id);
-      if (result.warnings.length > 0) {
-        onStageEvent({
-          runId: source.id, channelId: source.channelId, agentId: 'seo-publisher', stageId: 'final_qc',
-          stageTitle: 'Upload YouTube — Peringatan Subtitle Multibahasa', phase: 'warning',
-          detail: result.warnings.join(' | '),
-        });
-      }
-      const successText = 'Video berhasil diunggah melalui Cloud API: ' + result.title;
-      const warningText = result.warnings.length ? ' Peringatan: ' + result.warnings.join(' | ') : '';
-      setSavedNotice([result.historyWarning, successText + warningText].filter(Boolean).join(' '));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Upload YouTube gagal.';
-      setYoutubeUploadError(message);
-      if (automatic) setSavedNotice('QC lulus, tetapi upload otomatis gagal: ' + message);
-    } finally { setYoutubeUploadBusy(false); }
-  };
   const updatePreviewLocalization = (language: 'id' | 'en' | 'es', field: 'title' | 'description', value: string) => {
     setRunState((prev) => {
       if (!prev?.youtubeMetadata) return prev;
