@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   Clapperboard,
   Download,
   Film,
@@ -43,10 +44,11 @@ import {
   type SceneAnimationMode,
 } from '../office/productionPipeline';
 import { clearActiveApiWorkContext, setActiveApiWorkContext } from '../firebase/apiFetch';
-import { auth } from '../firebase/client';
 import type { AvSyncCheckReport } from '../office/floor2And3Workflows';
 import type { ProviderConfig, ServerProviderStatus } from '../office/providerConfig';
-import { buildEdgeTtsPayload, generateEdgeTtsAudio } from '../office/edgeTtsClient';
+import { generateCloudNarration } from '../office/cloudTtsClient';
+import { renderSingleImageNarration } from '../office/browserVideoRenderer';
+import { buildProductionPackageZip } from '../office/productionPackage';
 import {
   YOUTUBE_CHANNELS,
   getChannelById,
@@ -56,7 +58,6 @@ import {
   type ShortsQueueItem,
 } from '../office/shortsFactory';
 import { getFloorByChannelId } from '../office/buildingFloors';
-import { uploadVideoToYoutube, type YoutubeUploadResult } from '../firebase/youtubeUpload';
 import type { AgentId, LightingPreset } from '../office/types';
 
 export interface OrchestratorStageEvent {
@@ -188,10 +189,8 @@ export function ProductionOrchestratorDrawer({
   const [edgeTtsBusy, setEdgeTtsBusy] = useState(false);
   const [edgeTtsError, setEdgeTtsError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [youtubeUploadBusy, setYoutubeUploadBusy] = useState(false);
-  const [youtubeUploadResult, setYoutubeUploadResult] = useState<YoutubeUploadResult | null>(null);
-  const [uploadedRunId, setUploadedRunId] = useState<string | null>(null);
-  const [youtubeUploadError, setYoutubeUploadError] = useState<string | null>(null);
+  const [packageBusy, setPackageBusy] = useState(false);
+  const [packageError, setPackageError] = useState<string | null>(null);
   const [activeSeoLanguage, setActiveSeoLanguage] = useState<'id' | 'en' | 'es'>('id');
 
   const abortRef = useRef<AbortController | null>(null);
@@ -311,50 +310,34 @@ export function ProductionOrchestratorDrawer({
     });
   };
 
-  const handleGenerateEdgeTtsNarration = async () => {
+  const handleGenerateCloudTtsNarration = async () => {
     if (!runState?.scriptArc?.fullNarrationScript.trim()) {
       setEdgeTtsError('Naskah narasi belum tersedia.');
       return;
     }
-
-    setEdgeTtsBusy(true);
-    setEdgeTtsError(null);
-    activeRunIdRef.current = runState.id;
+    setEdgeTtsBusy(true); setEdgeTtsError(null); activeRunIdRef.current = runState.id;
     const bp = getChannelWorkflowBlueprint(runState.input.channelId);
-    updateStage('narration_audio', 'running', 'Membuat audio narasi menggunakan Edge-TTS melalui Windows Worker...');
-    runStageEvent(bp, 'narration_audio', 'start', 'Edge-TTS Windows Worker');
-
+    updateStage('narration_audio', 'running', 'Membuat suara narasi melalui Cloud TTS (ElevenLabs → OpenAI)...');
+    runStageEvent(bp, 'narration_audio', 'start', 'Cloud TTS');
     try {
-      const settings = providerConfig.edgeTts;
-      const payload = buildEdgeTtsPayload(
-        runState.id,
-        settings.voice,
-        settings.rate,
-        settings.pitch,
-        [{
-          role: 'narator',
-          voice: settings.voice,
-          text: runState.scriptArc.fullNarrationScript,
-          pauseMs: 0,
-        }]
-      );
-      const result = await generateEdgeTtsAudio(settings.workerUrl, payload);
-      setRunState((prev) => prev ? {
-        ...prev,
-        narrationAudioDataUrl: result.dataUrl,
-        narrationAudioNote: `Edge-TTS selesai · ${result.segmentCount} segmen · ${result.characterCount ?? 0} karakter`,
-      } : prev);
-      updateStage('narration_audio', 'completed', 'Audio narasi Edge-TTS selesai dan siap dipasang ke proyek video.');
-      runStageEvent(bp, 'narration_audio', 'done', 'Edge-TTS menghasilkan MP3');
+      const result = await generateCloudNarration(runState.scriptArc.fullNarrationScript, {
+        channelId: runState.input.channelId,
+        voiceId: providerConfig.elevenlabs.voiceId || resolveChannelKeySlot(runState.input.channelId).voicePresetId,
+        modelId: providerConfig.elevenlabs.modelId === 'eleven_flash_v2_5' ? 'eleven_flash_v2_5' : 'eleven_multilingual_v2',
+        stability: providerConfig.elevenlabs.stability,
+        similarityBoost: providerConfig.elevenlabs.similarityBoost,
+      });
+      setRunState((prev) => prev ? { ...prev, narrationAudioDataUrl: result.dataUrl,
+        narrationAudioNote: 'Cloud TTS selesai · ' + result.chunkCount + ' bagian · ' + result.providerUsed.join(' + ') } : prev);
+      updateStage('narration_audio', 'completed', 'Audio Cloud TTS selesai.');
+      runStageEvent(bp, 'narration_audio', 'done', result.providerUsed.join(' + '));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Gagal membuat audio Edge-TTS.';
-      setEdgeTtsError(message);
-      updateStage('narration_audio', 'error', message);
+      const message = error instanceof Error ? error.message : 'Gagal membuat audio Cloud TTS.';
+      setEdgeTtsError(message); updateStage('narration_audio', 'error', message);
       runStageEvent(bp, 'narration_audio', 'error', message);
-    } finally {
-      setEdgeTtsBusy(false);
-    }
+    } finally { setEdgeTtsBusy(false); }
   };
+
 
   const handleStopRun = () => {
     abortRef.current?.abort();
@@ -677,88 +660,31 @@ export function ProductionOrchestratorDrawer({
       runStageEvent(bp, 'animations', animatedCount > 0 ? 'done' : 'error');
 
       // ---------------------------------------------------------------
-      // TAHAP 6: Audio Narasi (ElevenLabs Channel Key Routing)
+      // TAHAP 6: Cloud Narration Audio (ElevenLabs primary → OpenAI backup)
       // ---------------------------------------------------------------
       let narrationAudioDataUrl: string | undefined = editorNarrationAudioUrl ?? undefined;
-      if (input.generateAudio) {
-        updateStage('narration_audio', 'running', providerConfig.voiceProvider === 'edge-tts' ? 'Membuat audio narasi melalui Edge-TTS Windows Worker...' : 'Mensintesis suara narasi ElevenLabs...');
-        runStageEvent(bp, 'narration_audio', 'start');
+      if (input.generateAudio && !narrationAudioDataUrl) {
+        updateStage('narration_audio', 'running', 'Membuat audio narasi melalui Cloud TTS...');
+        runStageEvent(bp, 'narration_audio', 'start', 'Cloud TTS');
         try {
-          if (providerConfig.voiceProvider === 'edge-tts') {
-            const settings = providerConfig.edgeTts;
-            const payload = buildEdgeTtsPayload(
-              activeRunIdRef.current ?? `edge-${Date.now()}`,
-              settings.voice,
-              settings.rate,
-              settings.pitch,
-              [{
-                role: 'narator',
-                voice: settings.voice,
-                text: workingScriptArc.fullNarrationScript,
-                pauseMs: 0,
-              }]
-            );
-            const edgeAudio = await generateEdgeTtsAudio(settings.workerUrl, payload);
-            narrationAudioDataUrl = edgeAudio.dataUrl;
-            setRunState((prev) => prev ? {
-              ...prev,
-              narrationAudioDataUrl: edgeAudio.dataUrl,
-              narrationAudioNote: `Edge-TTS selesai (${edgeAudio.segmentCount} segmen)`,
-            } : prev);
-            updateStage('narration_audio', 'completed', 'Narasi MP3 selesai melalui Edge-TTS Windows Worker.');
-            runStageEvent(bp, 'narration_audio', 'done', 'Edge-TTS Windows Worker');
-          } else {
-          const audioRes = await fetch('/api/pipeline/narration-audio', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              channelId: input.channelId,
-              text: workingScriptArc.fullNarrationScript,
-              voiceId: providerConfig.elevenlabs.voiceId || resolveChannelKeySlot(input.channelId).voicePresetId,
-              modelId: providerConfig.elevenlabs.modelId,
-              stability: providerConfig.elevenlabs.stability,
-              similarityBoost: providerConfig.elevenlabs.similarityBoost,
-            }),
+          const cloudAudio = await generateCloudNarration(workingScriptArc.fullNarrationScript, {
+            channelId: input.channelId,
+            voiceId: providerConfig.elevenlabs.voiceId || resolveChannelKeySlot(input.channelId).voicePresetId,
+            modelId: providerConfig.elevenlabs.modelId === 'eleven_flash_v2_5' ? 'eleven_flash_v2_5' : 'eleven_multilingual_v2',
+            stability: providerConfig.elevenlabs.stability,
+            similarityBoost: providerConfig.elevenlabs.similarityBoost,
           });
-          const audioData = (await audioRes.json()) as {
-            dataUrl?: string;
-            keySlotUsed?: string;
-            charCount?: number;
-            error?: string;
-          };
-          if (audioRes.ok && audioData.dataUrl) {
-            narrationAudioDataUrl = audioData.dataUrl;
-            setRunState((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    narrationAudioDataUrl: audioData.dataUrl,
-                    narrationAudioNote: `Audio MP3 jadi (${audioData.charCount ?? 0} karakter · ${audioData.keySlotUsed ?? 'ElevenLabs'})`,
-                  }
-                : prev
-            );
-            updateStage(
-              'narration_audio',
-              'completed',
-              `Narasi MP3 selesai (${audioData.keySlotUsed ?? 'ElevenLabs'})`
-            );
-            runStageEvent(bp, 'narration_audio', 'done');
-          } else {
-            const note =
-              audioData.error ?? 'ElevenLabs belum aktif — video tetap dapat digabungkan.';
-            setRunState((prev) => (prev ? { ...prev, narrationAudioNote: note } : prev));
-            updateStage('narration_audio', 'warning', note);
-            runStageEvent(bp, 'narration_audio', 'done');
-          }
-          }
+          narrationAudioDataUrl = cloudAudio.dataUrl;
+          setRunState((prev) => prev ? { ...prev, narrationAudioDataUrl: cloudAudio.dataUrl,
+            narrationAudioNote: 'Cloud TTS · ' + cloudAudio.chunkCount + ' bagian · ' + cloudAudio.providerUsed.join(' + ') } : prev);
+          updateStage('narration_audio', 'completed', 'Audio Cloud TTS selesai: ' + cloudAudio.providerUsed.join(' + '));
+          runStageEvent(bp, 'narration_audio', 'done', cloudAudio.providerUsed.join(' + '));
         } catch (error) {
-          if (controller.signal.aborted) return;
-          const note = error instanceof Error ? error.message : 'Audio gagal dibuat; dapat dicoba kembali.';
-          updateStage('narration_audio', 'warning', note);
-          runStageEvent(bp, 'narration_audio', 'error', note);
+          const note = error instanceof Error ? error.message : 'Gagal membuat audio Cloud TTS.';
+          setRunState((prev) => prev ? { ...prev, narrationAudioNote: note } : prev);
+          updateStage('narration_audio', 'error', note); runStageEvent(bp, 'narration_audio', 'error', note);
         }
-      } else {
+      } else if (!input.generateAudio) {
         updateStage('narration_audio', 'warning', 'Narasi audio dinonaktifkan pada opsi perintah.');
       }
 
@@ -822,65 +748,61 @@ export function ProductionOrchestratorDrawer({
       }
 
       // ---------------------------------------------------------------
-      // TAHAP 8: Penggabungan Adegan + Audio jadi 1 Video Final (FFmpeg)
+      // TAHAP 8: Browser Video Renderer untuk Daily Faith, Editor Cloud untuk channel lain
       // ---------------------------------------------------------------
-      const scenesReadyForAssembly = workingScenes.filter(
-        (s) => s.videoDataUrl || s.keyframeDataUrl
-      );
+      const scenesReadyForAssembly = workingScenes.filter((scene) => scene.videoDataUrl || scene.keyframeDataUrl);
       let assembledArtifact: AssembledVideoArtifact | undefined;
-
       if (scenesReadyForAssembly.length > 0) {
-        updateStage(
-          'assemble_video',
-          'running',
-          avSyncApproved
-            ? `Editor FFmpeg menggabungkan ${scenesReadyForAssembly.length} adegan terverifikasi QC Tahap 1 menjadi 1 MP4...`
-            : `Editor FFmpeg menggabungkan ${scenesReadyForAssembly.length} adegan menjadi 1 MP4 9:16...`
-        );
+        updateStage('assemble_video', 'running', input.channelId === 'daily-faith-inspiration'
+          ? 'Browser Video Renderer merakit satu gambar latar + narasi + ayat...'
+          : 'Editor Cloud menggabungkan adegan dan audio narasi...');
         runStageEvent(bp, 'assemble_video', 'start');
-
         try {
-          const asmRes = await fetch('/api/pipeline/assemble-video', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              scenes: scenesReadyForAssembly.map((s) => ({
-                sceneNumber: s.sceneNumber,
-                durationSec: s.durationSec,
-                videoDataUrl: s.videoDataUrl,
-                keyframeDataUrl: s.keyframeDataUrl,
-              })),
-              audioDataUrl: narrationAudioDataUrl,
-            }),
-          });
-          const asmData = (await asmRes.json()) as AssembledVideoArtifact & { error?: string };
-          if (asmRes.ok && asmData.dataUrl) {
-            assembledArtifact = asmData;
-            setRunState((prev) => (prev ? { ...prev, assembledVideo: asmData } : prev));
-            updateStage(
-              'assemble_video',
-              'completed',
-              `Video final 9:16 jadi (${asmData.totalDurationSec} dtk · ${formatBytes(asmData.fileSizeBytes)})`
-            );
-            runStageEvent(bp, 'assemble_video', 'done');
+          if (input.channelId === 'daily-faith-inspiration') {
+            const imageDataUrl = scenesReadyForAssembly.find((scene) => scene.keyframeDataUrl)?.keyframeDataUrl;
+            if (!imageDataUrl) throw new Error('Daily Faith memerlukan satu gambar latar untuk browser renderer.');
+            if (!narrationAudioDataUrl) throw new Error('Audio narasi Cloud belum tersedia.');
+            const blob = await renderSingleImageNarration({
+              imageDataUrl, audioDataUrl: narrationAudioDataUrl,
+              title: workingStoryPlan.episodeTitle,
+              verseText: workingScenes[0]?.narrationText || workingStoryPlan.coreMessage,
+              signal: controller.signal,
+              onProgress: (percent) => updateStage('assemble_video', 'running', 'Browser Renderer: ' + percent + '%'),
+            });
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onerror = () => reject(new Error('Browser gagal membaca hasil video.'));
+              reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('File video tidak valid.'));
+              reader.readAsDataURL(blob);
+            });
+            assembledArtifact = { dataUrl, mimeType: blob.type || 'video/webm',
+              totalDurationSec: Math.round(input.durationSeconds), sceneCount: 1, hasAudio: true,
+              fileSizeBytes: blob.size, createdAt: new Date().toISOString() };
           } else {
-            const msg = asmData.error ?? 'Gagal menggabungkan video final.';
-            updateStage('assemble_video', 'error', msg);
-            runStageEvent(bp, 'assemble_video', 'error', msg);
+            const asmRes = await fetch('/api/pipeline/assemble-video', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+              body: JSON.stringify({
+                scenes: scenesReadyForAssembly.map((scene) => ({
+                  sceneNumber: scene.sceneNumber, durationSec: scene.durationSec,
+                  videoDataUrl: scene.videoDataUrl, keyframeDataUrl: scene.keyframeDataUrl,
+                })),
+                audioDataUrl: narrationAudioDataUrl,
+              }),
+            });
+            const asmData = await asmRes.json() as AssembledVideoArtifact & { error?: string };
+            if (!asmRes.ok || !asmData.dataUrl) throw new Error(asmData.error || 'Editor Cloud gagal menggabungkan video.');
+            assembledArtifact = asmData;
           }
+          setRunState((prev) => prev ? { ...prev, assembledVideo: assembledArtifact } : prev);
+          updateStage('assemble_video', 'completed', 'Video selesai (' + assembledArtifact.mimeType + ' · ' + formatBytes(assembledArtifact.fileSizeBytes) + ')');
+          runStageEvent(bp, 'assemble_video', 'done');
         } catch (err) {
           if (controller.signal.aborted) return;
-          const msg = err instanceof Error ? err.message : 'Gagal menghubungi assembler FFmpeg.';
-          updateStage('assemble_video', 'error', msg);
-          runStageEvent(bp, 'assemble_video', 'error', msg);
+          const msg = err instanceof Error ? err.message : 'Browser/Cloud renderer gagal.';
+          updateStage('assemble_video', 'error', msg); runStageEvent(bp, 'assemble_video', 'error', msg);
         }
       } else {
-        updateStage(
-          'assemble_video',
-          'error',
-          'Belum ada gambar patokan/klip adegan yang siap digabungkan.'
-        );
+        updateStage('assemble_video', 'error', 'Belum ada gambar patokan/klip adegan yang siap dirender.');
         runStageEvent(bp, 'assemble_video', 'error');
       }
 
@@ -936,7 +858,7 @@ export function ProductionOrchestratorDrawer({
           runStageEvent(bp, 'final_qc', 'done', `${report.verdict} (${report.planAlignmentScore}%)`);
           setActiveTab('final-qc');
           if (report.readyForYoutubeUpload && assembledArtifact && workingMeta) {
-            void publishYoutubeVideo({ id: initialRun.id, channelId: input.channelId, assembledVideo: assembledArtifact, youtubeMetadata: workingMeta, finalQc: report }, true);
+
           }
         } else {
           const msg = qcData.error ?? 'Gagal menjalankan Quality Control akhir.';
@@ -1049,39 +971,102 @@ export function ProductionOrchestratorDrawer({
   // Re-assemble final video from current scenes + audio
   const handleReassembleVideo = async (audioOverride?: string) => {
     if (!runState) return;
-    const readyScenes = runState.scenes.filter((s) => s.videoDataUrl || s.keyframeDataUrl);
-    if (readyScenes.length === 0) return;
-
+    const readyScenes = runState.scenes.filter((scene) => scene.videoDataUrl || scene.keyframeDataUrl);
+    if (!readyScenes.length) return;
     setSceneBusyKey('reassemble');
-    updateStage('assemble_video', 'running', 'Menggabungkan ulang adegan menjadi 1 MP4 final...');
+    updateStage('assemble_video', 'running', 'Browser/Cloud Renderer sedang merakit video...');
     try {
-      const res = await fetch('/api/pipeline/assemble-video', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scenes: readyScenes.map((s) => ({
-            sceneNumber: s.sceneNumber,
-            durationSec: s.durationSec,
-            videoDataUrl: s.videoDataUrl,
-            keyframeDataUrl: s.keyframeDataUrl,
-          })),
-          audioDataUrl: audioOverride ?? runState.narrationAudioDataUrl ?? editorNarrationAudioUrl,
-        }),
-      });
-      const data = (await res.json()) as AssembledVideoArtifact & { error?: string };
-      if (res.ok && data.dataUrl) {
-        setRunState((prev) => (prev ? { ...prev, assembledVideo: data } : prev));
-        updateStage(
-          'assemble_video',
-          'completed',
-          `Video final diperbarui (${data.totalDurationSec} dtk · ${formatBytes(data.fileSizeBytes)})`,
-          null
-        );
+      let artifact: AssembledVideoArtifact;
+      if (runState.input.channelId === 'daily-faith-inspiration') {
+        const imageDataUrl = readyScenes.find((scene) => scene.keyframeDataUrl)?.keyframeDataUrl;
+        const audioDataUrl = audioOverride ?? runState.narrationAudioDataUrl ?? editorNarrationAudioUrl;
+        if (!imageDataUrl) throw new Error('Gambar latar renungan belum tersedia.');
+        if (!audioDataUrl) throw new Error('Audio narasi belum tersedia. Buat suara Cloud TTS terlebih dahulu.');
+        const blob = await renderSingleImageNarration({
+          imageDataUrl, audioDataUrl,
+          title: runState.storyPlan?.episodeTitle || 'Renungan Hari Ini',
+          verseText: runState.scenes[0]?.narrationText || runState.storyPlan?.coreMessage || '',
+        });
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Browser gagal membaca hasil video.'));
+          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('File video tidak valid.'));
+          reader.readAsDataURL(blob);
+        });
+        artifact = { dataUrl, mimeType: blob.type || 'video/webm',
+          totalDurationSec: Math.round(readyScenes.reduce((sum, scene) => sum + scene.durationSec, 0)),
+          sceneCount: 1, hasAudio: true, fileSizeBytes: blob.size, createdAt: new Date().toISOString() };
       } else {
-        updateStage('assemble_video', 'error', data.error ?? 'Gagal menggabungkan ulang video.', null);
+        const res = await fetch('/api/pipeline/assemble-video', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            scenes: readyScenes.map((scene) => ({
+              sceneNumber: scene.sceneNumber, durationSec: scene.durationSec,
+              videoDataUrl: scene.videoDataUrl, keyframeDataUrl: scene.keyframeDataUrl,
+            })),
+            audioDataUrl: audioOverride ?? runState.narrationAudioDataUrl ?? editorNarrationAudioUrl,
+          }),
+        });
+        const data = await res.json() as AssembledVideoArtifact & { error?: string };
+        if (!res.ok || !data.dataUrl) throw new Error(data.error || 'Gagal menggabungkan video.');
+        artifact = data;
       }
-    } finally {
-      setSceneBusyKey(null);
+      setRunState((prev) => prev ? { ...prev, assembledVideo: artifact } : prev);
+      updateStage('assemble_video', 'completed', 'Video selesai: ' + artifact.mimeType + ' · ' + formatBytes(artifact.fileSizeBytes), null);
+    } catch (error) {
+      updateStage('assemble_video', 'error', error instanceof Error ? error.message : 'Render video gagal.', null);
+    } finally { setSceneBusyKey(null); }
+  };
+
+  const handleDownloadProductionPackage = async () => {
+    if (!runState) return;
+    setPackageBusy(true); setPackageError(null);
+    try {
+      const files: Array<{ name: string; blob: Blob }> = [];
+      const prefix = runState.input.channelId + '_' + runState.id;
+      if (runState.assembledVideo?.dataUrl) {
+        const response = await fetch(runState.assembledVideo.dataUrl);
+        if (!response.ok) throw new Error('Video final tidak dapat dibaca.');
+        const extension = runState.assembledVideo.mimeType.includes('mp4') ? 'mp4' : 'webm';
+        files.push({ name: prefix + '_video.' + extension, blob: await response.blob() });
+      }
+      if (runState.narrationAudioDataUrl) {
+        const response = await fetch(runState.narrationAudioDataUrl);
+        if (response.ok) files.push({ name: prefix + '_narasi.mp3', blob: await response.blob() });
+      }
+      const metadata = runState.youtubeMetadata;
+      if (metadata) {
+        for (const language of ['id', 'en', 'es'] as const) {
+          const srt = metadata.subtitles[language] || '';
+          if (srt.trim()) files.push({ name: prefix + '_' + language.toUpperCase() + '.srt', blob: new Blob([srt], { type: 'application/x-subrip;charset=utf-8' }) });
+          const localized = metadata.localizations[language];
+          if (localized) {
+            const hashtags = (localized.description.match(/#[\p{L}\p{N}_]+/gu) || []).join(' ');
+            const seo = 'JUDUL: ' + localized.title + '\n\nDESKRIPSI:\n' + localized.description + '\n\nHASHTAG: ' + hashtags + '\n';
+            files.push({ name: prefix + '_SEO_' + language.toUpperCase() + '.txt', blob: new Blob([seo], { type: 'text/plain;charset=utf-8' }) });
+          }
+        }
+      }
+      if (!files.length) throw new Error('Belum ada hasil produksi untuk dipaketkan.');
+      const zip = await buildProductionPackageZip(files);
+      const url = URL.createObjectURL(zip);
+      downloadBlobUrl(prefix + '_paket-produksi.zip', url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setSavedNotice('Paket produksi berhasil disiapkan (' + files.length + ' file). Unggah secara manual melalui YouTube Studio.');
+    } catch (error) {
+      setPackageError(error instanceof Error ? error.message : 'Gagal membuat paket produksi.');
+    } finally { setPackageBusy(false); }
+  };
+
+  const handleCopySeoMetadata = async (language: 'id' | 'en' | 'es') => {
+    const localized = runState?.youtubeMetadata?.localizations[language];
+    if (!localized) return;
+    const hashtags = (localized.description.match(/#[\p{L}\p{N}_]+/gu) || []).join(' ');
+    try {
+      await navigator.clipboard.writeText('JUDUL: ' + localized.title + '\n\nDESKRIPSI:\n' + localized.description + '\n\nHASHTAG: ' + hashtags);
+      setSavedNotice('Judul, deskripsi, dan hashtag ' + language.toUpperCase() + ' berhasil disalin.');
+    } catch {
+      setPackageError('Browser tidak mengizinkan akses clipboard. Silakan salin teks secara manual.');
     }
   };
 
@@ -1100,21 +1085,21 @@ export function ProductionOrchestratorDrawer({
       if (!firebaseUser) throw new Error('Sesi Kantor AI berakhir. Masuk kembali sebelum upload YouTube.');
       const firebaseToken = await firebaseUser.getIdToken();
       const workerBase = providerConfig.edgeTts.workerUrl.trim().replace(/\/+$/, '');
-      if (!workerBase) throw new Error('Windows Production Worker belum diatur. Isi URL Worker pada Pengaturan Provider / Edge-TTS.');
+      if (!workerBase) throw new Error('Windows Production Worker belum diatur. Isi URL Worker pada Pengaturan Provider / Cloud TTS.');
       const workerHeaders = { Authorization: 'Bearer ' + firebaseToken };
       const statusResponse = await fetch(workerBase + '/api/youtube/status?channelId=' + encodeURIComponent(source.channelId), {
         cache: 'no-store',
         headers: workerHeaders,
       });
       const statusData = await statusResponse.json() as { connection?: { status?: string; message?: string }; message?: string };
-      if (!statusResponse.ok) throw new Error(statusData.message || 'Tidak dapat membaca koneksi Desktop OAuth pada Windows Worker.');
+      if (!statusResponse.ok) throw new Error(statusData.message || 'Tidak dapat membaca koneksi Desktop OAuth pada Cloud API.');
       if (statusData.connection?.status !== 'connected') {
-        if (automatic) { setSavedNotice('QC lulus; upload otomatis menunggu channel dihubungkan melalui Desktop OAuth Windows Worker.'); return; }
+        if (automatic) { setSavedNotice('QC lulus; upload otomatis menunggu channel dihubungkan melalui Desktop OAuth Cloud API.'); return; }
         throw new Error(statusData.connection?.message || 'Hubungkan channel YouTube melalui Desktop OAuth di Windows Production Worker terlebih dahulu.');
       }
       const settingsResponse = await fetch(workerBase + '/api/workforce/settings', { cache: 'no-store', headers: workerHeaders });
       const settingsData = await settingsResponse.json() as { autoUploadAfterQC?: boolean; privacyStatus?: 'private' | 'unlisted' | 'public'; message?: string };
-      if (!settingsResponse.ok) throw new Error(settingsData.message || 'Tidak dapat membaca pengaturan upload pada Windows Worker.');
+      if (!settingsResponse.ok) throw new Error(settingsData.message || 'Tidak dapat membaca pengaturan upload pada Cloud API.');
       if (automatic && !settingsData.autoUploadAfterQC) return;
       const result = await uploadVideoToYoutube({
         channelId: source.channelId,
@@ -1134,7 +1119,7 @@ export function ProductionOrchestratorDrawer({
           detail: result.warnings.join(' | '),
         });
       }
-      const successText = 'Video berhasil diunggah melalui Windows Worker: ' + result.title;
+      const successText = 'Video berhasil diunggah melalui Cloud API: ' + result.title;
       const warningText = result.warnings.length ? ' Peringatan: ' + result.warnings.join(' | ') : '';
       setSavedNotice([result.historyWarning, successText + warningText].filter(Boolean).join(' '));
     } catch (error) {
@@ -1772,12 +1757,12 @@ export function ProductionOrchestratorDrawer({
                         <div className="mt-3 space-y-2">
                           <button
                             type="button"
-                            onClick={() => void handleGenerateEdgeTtsNarration()}
+                            onClick={() => void handleGenerateCloudTtsNarration()}
                             disabled={edgeTtsBusy || running}
                             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-60 ${isDark ? 'bg-sky-600 hover:bg-sky-500' : 'bg-slate-900 hover:bg-slate-800'}`}
                           >
                             {edgeTtsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Volume2 className="h-3.5 w-3.5" />}
-                            {edgeTtsBusy ? 'Membuat audio narasi...' : 'Buat Audio Narasi (Edge-TTS)'}
+                            {edgeTtsBusy ? 'Membuat audio narasi...' : 'Buat Audio Narasi (Cloud TTS)'}
                           </button>
                           {edgeTtsError && <p role="alert" className="text-[11px] text-rose-500">{edgeTtsError}</p>}
                         </div>
@@ -1996,18 +1981,18 @@ export function ProductionOrchestratorDrawer({
                           <Tv className="h-3.5 w-3.5" aria-hidden="true" />
                           Putar di Layar 3D
                         </button>
-                        {runState.finalQc?.readyForYoutubeUpload && runState.youtubeMetadata && (
-                          <button type="button" disabled={youtubeUploadBusy || uploadedRunId === runState.id} onClick={() => void publishYoutubeVideo({ ...runState, channelId: runState.input.channelId }, false)}
-                            className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ' + (isDark ? 'bg-red-600 hover:bg-red-500' : 'bg-red-700 hover:bg-red-600')}>
-                            {youtubeUploadBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
-                            {uploadedRunId === runState.id ? 'Sudah Diunggah' : youtubeUploadResult?.warnings.length ? 'Coba Ulang Subtitle' : 'Upload ke YouTube (via Worker)'}
+                        {runState.youtubeMetadata && (
+                          <button type="button" disabled={packageBusy} onClick={() => void handleDownloadProductionPackage()}
+                            className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ' + (isDark ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-emerald-700 hover:bg-emerald-600')}>
+                            {packageBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                            {packageBusy ? 'Menyiapkan Paket...' : 'Unduh Paket Produksi'}
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() =>
                             downloadBlobUrl(
-                              `${runState.input.channelId}_${runState.id}.mp4`,
+                              `${runState.input.channelId}_${runState.id}.${runState.assembledVideo!.mimeType.includes('mp4') ? 'mp4' : 'webm'}`,
                               runState.assembledVideo!.dataUrl
                             )
                           }
@@ -2024,20 +2009,7 @@ export function ProductionOrchestratorDrawer({
                     )}
                   </div>
 
-                  {youtubeUploadResult && (
-                    <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs">
-                      <p className="font-semibold text-emerald-500">Video utama berhasil diunggah</p>
-                      <a className="mt-1 inline-block underline" href={youtubeUploadResult.videoUrl} target="_blank" rel="noreferrer">{youtubeUploadResult.title} — Buka YouTube</a>
-                      {youtubeUploadResult.warnings.length > 0 ? (
-                        <ul className="mt-2 list-disc space-y-1 pl-4 text-amber-500">
-                          {youtubeUploadResult.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
-                        </ul>
-                      ) : (
-                        <p className="mt-2 text-emerald-500">Semua subtitle yang dipilih berhasil dikirim ke YouTube.</p>
-                      )}
-                    </div>
-                  )}
-                  {youtubeUploadError && <p role="alert" className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-500">{youtubeUploadError}</p>}
+                  {packageError && <p role="alert" className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-500">{packageError}</p>}
                   {runState.assembledVideo ? (
                     <div className="mt-3 flex justify-center rounded-lg bg-black/90 p-2">
                       <video
@@ -2176,6 +2148,14 @@ export function ProductionOrchestratorDrawer({
                             ))}
                           </div>
 
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {previewLanguages.map((language) => (
+                              <button key={language.id} type="button" onClick={() => void handleCopySeoMetadata(language.id)}
+                                className={'rounded-md border px-2.5 py-1.5 text-[10px] font-semibold ' + subtleBorder}>
+                                <Copy className="mr-1 inline h-3 w-3" />Salin Judul, Deskripsi &amp; Hashtag {language.short}
+                              </button>
+                            ))}
+                          </div>
                           <div className="mt-3 space-y-3">
                             <div>
                               <label className="mb-1 block text-[11px] font-semibold" htmlFor={'seo-title-' + activeSeoLanguage}>Judul YouTube</label>
@@ -2241,7 +2221,7 @@ export function ProductionOrchestratorDrawer({
                           <p className={'mt-2 font-mono text-[10px] ' + mutedText}>
                             Tags: {runState.youtubeMetadata.tags.join(' · ') || 'Belum ada'} · Made for Kids: {runState.youtubeMetadata.madeForKids ? 'Ya' : 'Tidak'}
                           </p>
-                          <p className={'mt-1 text-[10px] ' + mutedText}>Periksa dan edit setiap bahasa serta subtitle sebelum menekan Upload ke YouTube. Bahasa audio mengikuti suara narasi yang benar-benar ada di video.</p>
+                          <p className={'mt-1 text-[10px] ' + mutedText}>Periksa setiap bahasa serta subtitle. Unduh Paket Produksi untuk mengunggah video, SRT, dan metadata secara manual melalui YouTube Studio.</p>
                         </div>
                       )}
                     </div>
