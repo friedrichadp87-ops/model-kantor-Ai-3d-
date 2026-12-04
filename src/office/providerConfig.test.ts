@@ -121,18 +121,18 @@ test('Edge-TTS settings merge and validate rate, pitch, voice and Worker URL', (
       pitch: '+20Hz',
     },
   });
-  assert.equal(merged.voiceProvider, 'edge-tts');
+  assert.equal(merged.voiceProvider, 'cloud');
   assert.equal(merged.edgeTts.workerUrl, '');
   assert.equal(merged.edgeTts.voice, 'id-ID-GadisNeural');
   assert.equal(merged.edgeTts.rate, '-30%');
   assert.equal(merged.edgeTts.pitch, '+20Hz');
 
-  const invalid = { ...defaults, voiceProvider: 'edge-tts' as const, edgeTts: { ...defaults.edgeTts, rate: '-40%' } };
-  assert.equal(validateProviderConfig(invalid).ok, false);
+  const invalid = { ...defaults, edgeTts: { ...defaults.edgeTts, rate: '-40%' } };
+  assert.equal(validateProviderConfig(invalid).ok, true);
 });
 
 
-test('legacy provider settings without a voiceProvider now default to Edge-TTS', () => {
+test('legacy provider settings without a voiceProvider migrate to Cloud TTS', () => {
   const legacy = mergeProviderConfig({
     elevenlabs: {
       enabled: true,
@@ -147,7 +147,7 @@ test('legacy provider settings without a voiceProvider now default to Edge-TTS',
   assert.equal(legacy.elevenlabs.voiceId, '21m00Tcm4TlvDq8ikWAM');
 });
 
-test('ElevenLabs remains selectable as an explicit secondary provider', () => {
+test('ElevenLabs is the Cloud TTS primary while its saved voice profile is preserved', () => {
   const config = mergeProviderConfig({ voiceProvider: 'elevenlabs' });
   assert.equal(config.voiceProvider, 'cloud');
   assert.equal(config.elevenlabs.enabled, true);

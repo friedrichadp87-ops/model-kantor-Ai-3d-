@@ -383,33 +383,19 @@ export function ProviderSettingsDrawer({
       onVoiceSynthesisEvent?.('done', `Audio Cloud TTS selesai (${check.value.text.length} karakter)`);
     } catch {
       setTtsError('Koneksi ke server Cloud TTS terputus.');
-      onVoiceSynthesisEvent?.('error', 'Koneksi ElevenLabs terputus');
+      onVoiceSynthesisEvent?.('error', 'Koneksi Cloud TTS terputus');
     } finally {
       setTtsLoading(false);
     }
   };
 
   const routingOptions: Array<{ id: LlmRoutingMode; label: string; desc: string }> = [
-    {
-      id: 'auto',
-      label: 'Otomatis (Ollama → Gemini)',
-      desc: 'Coba Ollama lokal dulu, otomatis beralih ke Gemini jika offline',
-    },
-    {
-      id: 'ollama',
-      label: 'Hanya Ollama Lokal',
-      desc: 'Seluruh 13 agen berjalan 100% di server Ollama localhost',
-    },
-    {
-      id: 'gemini',
-      label: 'Hanya Gemini Cloud',
-      desc: 'Seluruh 13 agen langsung menggunakan Gemini API server',
-    },
+    { id: 'cloud', label: 'Cloud Only · Gemini → OpenAI', desc: 'Produksi berjalan melalui API Cloud; tidak menggunakan Ollama atau server lokal.' },
   ];
 
   return (
     <section
-      aria-label="Pengaturan Koneksi AI: Ollama, Gemini API, dan ElevenLabs"
+      aria-label="Pengaturan Cloud AI: Gemini, OpenAI, dan ElevenLabs"
       className={`pointer-events-auto mb-2 w-full rounded-xl border shadow-2xl transition-colors duration-200 ${surfaceClass}`}
     >
       {/* Header */}
@@ -418,10 +404,10 @@ export function ProviderSettingsDrawer({
       >
         <div className="min-w-0">
           <h2 className="truncate text-sm font-bold tracking-tight">
-            Koneksi Provider AI · Ollama Localhost, Gemini API &amp; ElevenLabs
+            Koneksi Cloud AI · Gemini, OpenAI &amp; ElevenLabs
           </h2>
           <p className={`truncate text-[11px] ${mutedText}`}>
-            Hubungkan 39 agen AI pada 3 lantai ke model lokal Ollama, 3 slot kunci Gemini API, dan narasi ElevenLabs
+            Hubungkan 39 agen pada 3 lantai ke Gemini Cloud, OpenAI fallback, dan narasi ElevenLabs Cloud TTS
           </p>
         </div>
 

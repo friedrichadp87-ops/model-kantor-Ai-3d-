@@ -367,11 +367,14 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
 export function validateProviderConfig(
   cfg: ProviderConfig
 ): { ok: true; value: ProviderConfig } | { ok: false; error: string } {
-  const urlCheck = normalizeOllamaBaseUrl(cfg.ollama.baseUrl);
+  const urlCheck = cfg.llmRouting === 'ollama'
+    ? normalizeOllamaBaseUrl(cfg.ollama.baseUrl)
+    : { ok: true as const, url: createDefaultProviderConfig().ollama.baseUrl };
   if (!urlCheck.ok) return urlCheck;
 
-  const model = cfg.ollama.model.trim();
-  if (model.length < 2 || model.length > 80) {
+  const modelCandidate = String(cfg.ollama.model || '').trim();
+  const model = cfg.llmRouting === 'ollama' ? modelCandidate : createDefaultProviderConfig().ollama.model;
+  if (cfg.llmRouting === 'ollama' && (model.length < 2 || model.length > 80)) {
     return { ok: false, error: 'Nama model Ollama harus 2–80 karakter (contoh: llama3.2).' };
   }
 
