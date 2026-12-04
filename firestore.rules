@@ -935,13 +935,13 @@ service cloud.firestore {
           data.providerConfig,
           ['llmRouting', 'ollama', 'gemini', 'elevenlabs'],
           [
-            'llmRouting', 'ollama', 'gemini', 'elevenlabs',
+            'llmRouting', 'ollama', 'gemini', 'openai', 'elevenlabs',
             'voiceProvider', 'edgeTts', 'ollamaDevices', 'activeOllamaDeviceId'
           ]
         )
-        && data.providerConfig.llmRouting in ['auto', 'ollama', 'gemini']
+        && data.providerConfig.llmRouting in ['cloud', 'auto', 'ollama', 'gemini']
         && (!('voiceProvider' in data.providerConfig)
-          || data.providerConfig.voiceProvider in ['edge-tts', 'elevenlabs'])
+          || data.providerConfig.voiceProvider in ['cloud', 'edge-tts', 'elevenlabs'])
         && (!('edgeTts' in data.providerConfig) || (
           data.providerConfig.edgeTts is map
           && hasKeys(
@@ -991,6 +991,14 @@ service cloud.firestore {
         && data.providerConfig.gemini.textModel in [
           'gemini-4-hydrogen', 'gemini-3.1-flash-lite'
         ]
+        && (!('openai' in data.providerConfig) || (
+          data.providerConfig.openai is map
+          && hasKeys(data.providerConfig.openai, ['textModel', 'ttsModel'], ['textModel', 'ttsModel'])
+          && data.providerConfig.openai.textModel is string
+          && data.providerConfig.openai.textModel.size() <= 80
+          && data.providerConfig.openai.ttsModel is string
+          && data.providerConfig.openai.ttsModel.size() <= 80
+        ))
         && data.providerConfig.elevenlabs is map
         && hasKeys(
           data.providerConfig.elevenlabs,

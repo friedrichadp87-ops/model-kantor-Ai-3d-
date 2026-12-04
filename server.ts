@@ -970,7 +970,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     if (hasProviderKey(secrets.GEMINI_API_KEY || process.env.GEMINI_API_KEY)) return true;
     return FLOOR_ORDER.some((floorId) => {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
-      return hasProviderKey(secrets[slot.geminiEnvVar as keyof ProviderSecretMap]);
+      return hasProviderKey(secrets[slot.geminiEnvVar as keyof ProviderSecretMap] || process.env[slot.geminiEnvVar]);
     });
   }
 
@@ -979,7 +979,7 @@ PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 
     if (hasProviderKey(secrets.ELEVENLABS_API_KEY || process.env.ELEVENLABS_API_KEY)) return true;
     return FLOOR_ORDER.some((floorId) => {
       const slot = CHANNEL_KEY_ROUTING[BUILDING_FLOORS[floorId].channelId];
-      return hasProviderKey(secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap]);
+      return hasProviderKey(secrets[slot.elevenLabsEnvVar as keyof ProviderSecretMap] || process.env[slot.elevenLabsEnvVar]);
     });
   }
 
