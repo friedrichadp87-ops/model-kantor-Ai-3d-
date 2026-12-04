@@ -321,7 +321,7 @@ export function mergeProviderConfig(raw: unknown): ProviderConfig {
   return {
     llmRouting,
     voiceProvider,
-    edgeTts: edgeSettings.ok ? edgeSettings.value : defaults.edgeTts,
+    edgeTts: { ...(edgeSettings.ok ? edgeSettings.value : defaults.edgeTts), workerUrl: '' },
     ollama: {
       enabled: obj.allowLocalProviders === true && ollamaRaw.enabled === true,
       baseUrl: normalizedUrl.ok ? normalizedUrl.url : defaults.ollama.baseUrl,
