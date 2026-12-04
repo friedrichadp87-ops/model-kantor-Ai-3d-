@@ -327,6 +327,7 @@ export function ProductionOrchestratorDrawer({
         modelId: providerConfig.elevenlabs.modelId === 'eleven_flash_v2_5' ? 'eleven_flash_v2_5' : 'eleven_multilingual_v2',
         stability: providerConfig.elevenlabs.stability,
         similarityBoost: providerConfig.elevenlabs.similarityBoost,
+        openAiTtsModel: providerConfig.openai.ttsModel,
       });
       setRunState((prev) => prev ? { ...prev, narrationAudioDataUrl: result.dataUrl,
         narrationAudioNote: 'Cloud TTS selesai · ' + result.chunkCount + ' bagian · ' + result.providerUsed.join(' + ') } : prev);
@@ -674,6 +675,7 @@ export function ProductionOrchestratorDrawer({
             modelId: providerConfig.elevenlabs.modelId === 'eleven_flash_v2_5' ? 'eleven_flash_v2_5' : 'eleven_multilingual_v2',
             stability: providerConfig.elevenlabs.stability,
             similarityBoost: providerConfig.elevenlabs.similarityBoost,
+            openAiTtsModel: providerConfig.openai.ttsModel,
           });
           narrationAudioDataUrl = cloudAudio.dataUrl;
           setRunState((prev) => prev ? { ...prev, narrationAudioDataUrl: cloudAudio.dataUrl,

@@ -371,7 +371,7 @@ export function ProviderSettingsDrawer({
       const res = await authenticatedApiFetch('/api/cloud-tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...check.value, voiceId: draft.elevenlabs.voiceId === '21m00Tcm4TlvDq8ikWAM' ? 'ErXwobaYiN019PkySvjV' : check.value.voiceId, channelId: 'daily-faith-inspiration', gender: 'male' }),
+        body: JSON.stringify({ ...check.value, voiceId: draft.elevenlabs.voiceId === '21m00Tcm4TlvDq8ikWAM' ? 'ErXwobaYiN019PkySvjV' : check.value.voiceId, channelId: 'daily-faith-inspiration', gender: 'male', openAiTtsModel: draft.openai.ttsModel }),
       });
       const data = (await res.json()) as { dataUrl?: string; error?: string };
       if (!res.ok || !data.dataUrl) {
@@ -1079,6 +1079,20 @@ export function ProviderSettingsDrawer({
                   <h3 className="text-xs font-semibold">Cloud TTS Only · ElevenLabs → OpenAI</h3>
                   <p className={`mt-1 text-[11px] ${mutedText}`}>Narasi dibuat langsung di cloud melalui Netlify API. Tidak memerlukan Windows Worker, URL localhost, atau Ollama.</p>
                 </div>
+                <label className="mt-3 block">
+                  <span className={`block text-[11px] font-semibold ${mutedText}`}>Model cadangan OpenAI TTS</span>
+                  <select
+                    value={draft.openai.ttsModel}
+                    onChange={(event) => setDraft((prev) => ({
+                      ...prev, openai: { ...prev.openai, ttsModel: event.target.value === 'tts-1' ? 'tts-1' : 'gpt-4o-mini-tts' },
+                    }))}
+                    className={`mt-1 w-full rounded-md border px-2.5 py-2 text-xs ${fieldClass}`}
+                  >
+                    <option value="gpt-4o-mini-tts">gpt-4o-mini-tts · suara ekspresif</option>
+                    <option value="tts-1">tts-1 · suara standar</option>
+                  </select>
+                  <span className={`mt-1 block text-[10px] ${mutedText}`}>Hanya dipakai otomatis saat ElevenLabs gagal atau kuota habis.</span>
+                </label>
               </div>
             </div>
 

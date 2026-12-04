@@ -31,6 +31,9 @@ test('status reports only whether each key is saved, never its value', () => {
   const status = getProviderSecretStatus({ GEMINI_API_KEY: secret });
   assert.deepEqual(status.GEMINI_API_KEY, { configured: true, source: 'app' });
   assert.deepEqual(status.ELEVENLABS_API_KEY, { configured: false, source: 'missing' });
+  const envStatus = getProviderSecretStatus({}, { OPENAI_API_KEY: 'sk-test-env-secret-123' });
+  assert.deepEqual(envStatus.OPENAI_API_KEY, { configured: true, source: 'environment' });
+  assert.equal(JSON.stringify(envStatus).includes('sk-test-env-secret-123'), false);
   assert.equal(JSON.stringify(status).includes(secret), false);
 });
 

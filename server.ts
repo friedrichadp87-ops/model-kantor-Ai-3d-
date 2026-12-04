@@ -3286,6 +3286,7 @@ Perintah Pemilik Studio: ${input.command}`;
     const body = req.body as {
       channelId?: ShortsChannelId; floorId?: number; text?: string; voiceId?: string;
       modelId?: string; stability?: number; similarityBoost?: number; gender?: 'male'|'female'|'neutral';
+      openAiTtsModel?: 'tts-1' | 'gpt-4o-mini-tts';
     };
     const channelId = body?.channelId;
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
@@ -3332,7 +3333,11 @@ Perintah Pemilik Studio: ${input.command}`;
       res.status(503).json({ error: primaryError + ' OPENAI_API_KEY belum diisi, sehingga suara cadangan belum tersedia.' });
       return;
     }
-    const openAiModel = process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts';
+    const configuredOpenAiModel = body?.openAiTtsModel;
+    const environmentOpenAiModel = process.env.OPENAI_TTS_MODEL;
+    const openAiModel = configuredOpenAiModel === 'tts-1' || configuredOpenAiModel === 'gpt-4o-mini-tts'
+      ? configuredOpenAiModel
+      : environmentOpenAiModel === 'tts-1' ? 'tts-1' : 'gpt-4o-mini-tts';
     const openAiVoice = gender === 'male' ? 'onyx' : gender === 'female' ? 'nova' : 'alloy';
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 25000);
     try {
@@ -3341,11 +3346,11 @@ Perintah Pemilik Studio: ${input.command}`;
         headers: { Authorization: 'Bearer ' + openai.apiKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: openAiModel, voice: openAiVoice, input: text, response_format: 'mp3',
-          instructions: gender === 'male'
+          ...(openAiModel === 'gpt-4o-mini-tts' ? { instructions: gender === 'male'
             ? 'Use a warm, calm masculine narrator voice. Read clearly and reverently in Indonesian.'
             : gender === 'female'
             ? 'Use a warm, calm feminine narrator voice. Read clearly and gently in Indonesian.'
-            : 'Use a warm, calm narrator voice. Read clearly and reverently in Indonesian.',
+            : 'Use a warm, calm narrator voice. Read clearly and reverently in Indonesian.' } : {}),
         }),
         signal: controller.signal,
       });

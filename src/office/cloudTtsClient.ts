@@ -8,6 +8,7 @@ export interface CloudTtsOptions {
   stability?: number;
   similarityBoost?: number;
   gender?: 'male' | 'female' | 'neutral';
+  openAiTtsModel?: 'tts-1' | 'gpt-4o-mini-tts';
 }
 
 interface CloudTtsResponse {

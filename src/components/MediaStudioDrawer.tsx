@@ -245,6 +245,7 @@ export function MediaStudioDrawer({
       const result = await generateCloudNarration(text, {
         channelId,
         ...(providerConfig.elevenlabs.voiceId !== '21m00Tcm4TlvDq8ikWAM' ? { voiceId: providerConfig.elevenlabs.voiceId } : {}),
+        openAiTtsModel: providerConfig.openai.ttsModel,
       });
       setNarrationAudioUrl(result.dataUrl);
       onVoiceSynthesisEvent('done', 'Cloud TTS selesai (' + result.providerUsed.join(' + ') + ')');

@@ -233,7 +233,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
                       autoComplete="new-password"
                       value={values[field.key] ?? ''}
                       onChange={(event) => setValues((prev) => ({ ...prev, [field.key]: event.target.value }))}
-                      placeholder={itemStatus?.configured ? 'Kunci sudah tersimpan · tempel kunci baru untuk mengganti' : 'Tempel API key di sini'}
+                      placeholder={itemStatus?.source === 'environment' ? 'Kunci di Environment Netlify · opsional tempel untuk menimpa di akun' : itemStatus?.configured ? 'Kunci sudah tersimpan · tempel kunci baru untuk mengganti' : 'Tempel API key di sini'}
                       className={'min-w-0 flex-1 rounded-md border px-2 py-1.5 font-mono text-[11px] ' + input}
                     />
                     <button
