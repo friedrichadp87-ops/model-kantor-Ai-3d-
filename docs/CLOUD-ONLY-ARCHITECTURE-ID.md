@@ -57,3 +57,27 @@ Tambahkan variabel berikut melalui Netlify Site Configuration → Environment Va
 - Durasi Browser Video Renderer dibatasi empat menit agar penggunaan memori/perangkat tetap ringan.
 - MP4 tidak dijamin tersedia di semua browser; hasil WebM adalah fallback normal.
 - Cloud TTS mengirim teks per potongan dan menggabungkan MP3 di browser, bukan melalui payload besar serverless.
+
+## Menerapkan Firestore Rules
+
+File aturan yang harus diterapkan adalah **`firestore.rules`** di direktori utama repository. File tersebut berisi keseluruhan aturan lama dan penambahan untuk `workHistory`, `masterBible/meta`, `masterBibleChunks`, serta slot API Key OpenAI.
+
+### Cara paling mudah — Firebase Console
+
+1. Buka [Firebase Console](https://console.firebase.google.com/) dan pilih project **kantor-ai-agent-creator**.
+2. Buka **Firestore Database → Rules**.
+3. Buka file [firestore.rules di GitHub](https://github.com/friedrichadp87-ops/model-kantor-Ai-3d-/blob/main/firestore.rules).
+4. Salin seluruh isi file itu, lalu ganti seluruh isi editor Rules Firebase.
+5. Klik **Publish**.
+
+Jangan hanya menambahkan potongan aturan baru di bagian bawah. File repository sudah memuat aturan lengkap; ganti isi editor dengan versi lengkap dari file tersebut.
+
+### Cara alternatif — Firebase CLI
+
+Repository menyediakan `firebase.json` dan `.firebaserc` yang sudah menunjuk ke project `kantor-ai-agent-creator` dan file aturan di `firestore.rules`. Dari direktori repository, setelah Firebase CLI terpasang dan Anda login ke akun Google yang mempunyai akses project, jalankan:
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+Perintah itu hanya menerbitkan Firestore Rules; tidak mengubah data Firestore dan tidak melakukan deploy aplikasi Netlify.
