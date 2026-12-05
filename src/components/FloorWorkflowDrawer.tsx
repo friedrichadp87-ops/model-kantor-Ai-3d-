@@ -556,7 +556,7 @@ export function FloorWorkflowDrawer({
                   <div className={`mt-1.5 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border px-2 py-1.5 text-[10.5px] leading-relaxed ${
                     isDark ? 'border-slate-700 bg-slate-950/70 text-slate-200' : 'border-slate-200 bg-slate-50 text-slate-700'
                   }`}>
-                    <span className="font-semibold">Naskah Renungan ±2m 50d:</span>{'\\n'}
+                    <span className="font-semibold">Naskah Renungan ±2m 50d:</span>{' '}
                     {researchResult.narrationDraft}
                   </div>
                   <p className={`mt-1 text-[10.5px] leading-snug ${mutedTextClass}`}>
