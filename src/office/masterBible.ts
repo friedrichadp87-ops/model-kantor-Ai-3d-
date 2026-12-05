@@ -2,6 +2,7 @@ import {
   extractIndonesianBibleReferences,
   lookupLocalBibleReference,
   parseLocalBibleJson,
+  PROTESTANT_BIBLE_BOOKS,
   resolveIndonesianBook,
   type LocalBibleDatabase,
 } from './shortsFactory';
@@ -11,6 +12,147 @@ export interface MasterBiblePolicyResult {
   extractedReferences: string[];
   matchedVerses: Array<{ ref: string; text: string }>;
   masterActive: boolean;
+}
+
+const DAILY_DEVOTIONAL_REFERENCE_POOL = [
+  'Mazmur 27:14',
+  'Filipi 4:6',
+  '1 Petrus 5:7',
+  'Yesaya 40:31',
+  'Yohanes 14:27',
+  'Amsal 3:5',
+  'Roma 15:13',
+  'Matius 11:28',
+  'Yosua 1:9',
+  'Ratapan 3:22',
+  '1 Tesalonika 5:18',
+  'Mazmur 34:18',
+  'Filipi 4:7',
+  '2 Korintus 12:9',
+  '1 Yohanes 4:19',
+  'Roma 12:12',
+] as const;
+
+const DEVOTIONAL_TOPIC_REFERENCES: Array<{ terms: string[]; references: string[] }> = [
+  { terms: ['pengharapan', 'harapan', 'berharap', 'menanti', 'menunggu'], references: ['Mazmur 27:14', 'Roma 15:13', 'Yesaya 40:31'] },
+  { terms: ['doa', 'berdoa', 'permohonan'], references: ['Filipi 4:6', 'Matius 6:6', '1 Tesalonika 5:17'] },
+  { terms: ['cemas', 'kecemasan', 'khawatir', 'kekhawatiran', 'gelisah'], references: ['Filipi 4:6', '1 Petrus 5:7', 'Matius 6:34'] },
+  { terms: ['damai', 'ketenangan', 'tenang'], references: ['Yohanes 14:27', 'Filipi 4:7', 'Roma 15:13'] },
+  { terms: ['iman', 'percaya', 'kepercayaan'], references: ['Amsal 3:5', 'Ibrani 11:1', 'Markus 11:22'] },
+  { terms: ['syukur', 'bersyukur', 'ucapan syukur', 'terima kasih'], references: ['1 Tesalonika 5:18', 'Mazmur 100:4', 'Kolose 3:15'] },
+  { terms: ['kasih', 'cinta', 'mengasihi'], references: ['1 Korintus 13:4', 'Yohanes 13:34', '1 Yohanes 4:19'] },
+  { terms: ['ampun', 'pengampunan', 'mengampuni', 'maaf'], references: ['Efesus 4:32', 'Kolose 3:13', '1 Yohanes 1:9'] },
+  { terms: ['takut', 'ketakutan', 'berani'], references: ['Yesaya 41:10', 'Yosua 1:9', 'Mazmur 56:4'] },
+  { terms: ['sedih', 'kesedihan', 'duka', 'berdukacita', 'kehilangan'], references: ['Matius 5:4', 'Mazmur 34:18', 'Wahyu 21:4'] },
+  { terms: ['keluarga', 'rumah tangga', 'anak', 'orang tua'], references: ['Yosua 24:15', 'Efesus 6:1', 'Kolose 3:13'] },
+  { terms: ['kekuatan', 'lelah', 'kelelahan', 'lemah', 'ketekunan'], references: ['Yesaya 40:31', 'Filipi 4:13', '2 Korintus 12:9'] },
+  { terms: ['sabar', 'kesabaran', 'menunggu jawaban'], references: ['Roma 12:12', 'Galatia 5:22', 'Yakobus 1:4'] },
+];
+
+function normalizeDevotionalSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('id-ID')
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function jakartaDayIndex(now: Date): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? '01';
+  const dateKey = part('year') + '-' + part('month') + '-' + part('day');
+  return Math.abs(Math.floor(Date.parse(dateKey + 'T00:00:00Z') / 86_400_000));
+}
+
+/**
+ * Selects up to three exact verses from the owner's Firestore Master Bible.
+ * The function never generates Bible wording: every returned text is copied
+ * unchanged from LocalBibleDatabase.versesMap.
+ */
+export function selectRelevantMasterBibleVerses(
+  database: LocalBibleDatabase | null,
+  topicHint: string,
+  maxVerses = 3,
+  now = new Date()
+): Array<{ ref: string; text: string }> {
+  if (!database?.versesMap || database.report?.indexedVerseCount <= 0) return [];
+
+  const limit = Math.min(3, Math.max(1, Math.floor(maxVerses) || 3));
+  const topic = normalizeDevotionalSearchText(topicHint);
+  const references: string[] = [];
+
+  if (topic) {
+    for (const group of DEVOTIONAL_TOPIC_REFERENCES) {
+      if (group.terms.some((term) => topic.includes(normalizeDevotionalSearchText(term)))) {
+        references.push(...group.references);
+      }
+    }
+  }
+
+  const selected: Array<{ ref: string; text: string }> = [];
+  const seen = new Set<string>();
+  const addReference = (reference: string) => {
+    if (selected.length >= limit) return;
+    const lookup = lookupLocalBibleReference(database.versesMap, reference);
+    for (const verse of lookup.verses) {
+      if (!seen.has(verse.ref) && verse.text) {
+        seen.add(verse.ref);
+        selected.push({ ref: verse.ref, text: verse.text });
+        if (selected.length >= limit) return;
+      }
+    }
+  };
+
+  for (const reference of references) addReference(reference);
+
+  if (topic && selected.length < limit) {
+    const searchTerms = topic
+      .split(/\s+/)
+      .filter((word) => word.length >= 4 && ![
+        'yang', 'dari', 'untuk', 'dengan', 'dalam', 'pada', 'saat',
+        'ketika', 'agar', 'supaya', 'tentang', 'hari', 'hidup',
+      ].includes(word));
+    if (searchTerms.length > 0) {
+      const bookNames = new Map(PROTESTANT_BIBLE_BOOKS.map((book) => [book.id, book.name]));
+      const lexicalMatches = Object.entries(database.versesMap)
+        .flatMap(([key, text]) => {
+          const match = /^(.+):(\d+):(\d+)$/.exec(key);
+          if (!match || !text) return [];
+          const bookName = bookNames.get(match[1]);
+          if (!bookName) return [];
+          const normalizedVerse = normalizeDevotionalSearchText(text);
+          const score = searchTerms.reduce((sum, word) => sum + (normalizedVerse.includes(word) ? 1 : 0), 0);
+          return score > 0
+            ? [{ score, ref: bookName + ' ' + match[2] + ':' + match[3], text }]
+            : [];
+        })
+        .sort((a, b) => b.score - a.score || a.ref.localeCompare(b.ref, 'id'));
+      for (const match of lexicalMatches) {
+        if (selected.length >= limit) break;
+        if (!seen.has(match.ref)) {
+          seen.add(match.ref);
+          selected.push({ ref: match.ref, text: match.text });
+        }
+      }
+    }
+  }
+
+  if (selected.length < limit) {
+    const dailyStart = jakartaDayIndex(now) % DAILY_DEVOTIONAL_REFERENCE_POOL.length;
+    for (let offset = 0; offset < DAILY_DEVOTIONAL_REFERENCE_POOL.length && selected.length < limit; offset += 1) {
+      const reference = DAILY_DEVOTIONAL_REFERENCE_POOL[(dailyStart + offset) % DAILY_DEVOTIONAL_REFERENCE_POOL.length];
+      addReference(reference);
+    }
+  }
+
+  return selected.slice(0, limit);
 }
 
 export type MasterBibleSyncMode = 'firebase-synced' | 'server-synced' | 'local-only';
