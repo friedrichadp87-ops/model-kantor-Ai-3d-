@@ -277,10 +277,14 @@ function resolveOpenAIKeyForChannel(
 }
 
 async function requestOpenAIChatCompletion(
-  apiKey: string, systemInstruction: string, userPrompt: string, jsonMode = false
+  apiKey: string,
+  systemInstruction: string,
+  userPrompt: string,
+  jsonMode = false,
+  timeoutMs = 55000
 ): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 55000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -377,7 +381,7 @@ function createGeminiClient(channelId?: ShortsChannelId): GoogleGenAI {
   });
 }
 
-function createGeminiClientWithMeta(channelId?: ShortsChannelId): {
+function createGeminiClientWithMeta(channelId?: ShortsChannelId, timeoutMs?: number): {
   ai: GoogleGenAI;
   keySlotUsed: string;
   source: 'dedicated' | 'fallback_global';
@@ -390,6 +394,9 @@ function createGeminiClientWithMeta(channelId?: ShortsChannelId): {
         headers: {
           'User-Agent': 'aistudio-build',
         },
+        ...(timeoutMs
+          ? { timeout: timeoutMs, retryOptions: { attempts: 1 } }
+          : {}),
       },
     }),
     keySlotUsed: resolved.keySlotUsed,
@@ -905,7 +912,7 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
 
     let geminiClient: ReturnType<typeof createGeminiClientWithMeta> | null = null;
     try {
-      geminiClient = createGeminiClientWithMeta('daily-faith-inspiration');
+      geminiClient = createGeminiClientWithMeta('daily-faith-inspiration', 2500);
       keySlotUsed = geminiClient.keySlotUsed;
     } catch (error) {
       failures.push({ provider: 'Gemini', model: 'key-resolution', error });
@@ -920,7 +927,7 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
             config: {
               systemInstruction: prompts.systemInstruction,
               temperature: 0.45,
-              maxOutputTokens: 2600,
+              maxOutputTokens: 1800,
             },
           });
           const rawText = String(response.text ?? '').trim();
@@ -946,7 +953,9 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
         const rawText = await requestOpenAIChatCompletion(
           openai.apiKey,
           prompts.systemInstruction,
-          prompts.userPrompt
+          prompts.userPrompt,
+          false,
+          2500
         );
         selectedDraft = parseDevotionalDraft(rawText);
         providerUsed = 'openai (fallback)';
