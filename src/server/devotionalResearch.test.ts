@@ -34,7 +34,7 @@ const modelOutput = [
 
 test('default devotional Flash model and lightweight alternative are explicitly ordered', () => {
   assert.equal(DEVOTIONAL_GEMINI_MODELS[0], 'gemini-3.5-flash-lite');
-  assert.equal(DEVOTIONAL_GEMINI_MODELS[1], 'gemini-3.8-flash');
+  assert.equal(DEVOTIONAL_GEMINI_MODELS[1], 'gemini-3.1-flash-lite');
 });
 
 test('prompt sends the exact Master TB text and forbids rewriting or inventing verses', () => {
