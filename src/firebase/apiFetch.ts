@@ -1,6 +1,6 @@
 import { appendWorkHistoryToFirestore, auth, loadMasterBibleFromFirestore } from './client';
 import { loadMasterBibleFromIndexedDb } from '../office/masterBibleStorage';
-import { buildMasterBibleSystemPolicy } from '../office/masterBible';
+import { buildMasterBibleSystemPolicy, selectRelevantMasterBibleVerses } from '../office/masterBible';
 import type { LocalBibleDatabase } from '../office/shortsFactory';
 
 type JsonRequest = Record<string, unknown> & {
@@ -235,10 +235,15 @@ export function installAuthenticatedApiFetch(): void {
       try {
         const body = JSON.parse(suppliedBody) as JsonRequest;
         const database = await getMasterBible(user.uid);
+        const isDevotionalResearch = requestUrl.pathname === '/api/devotional/research';
         const contextText = JSON.stringify(body).slice(0, 10_000);
         const policy = buildMasterBibleSystemPolicy(database, contextText);
         body.masterBibleContext = policy.policyBlock.slice(0, 35_000);
-        body.masterBibleVerses = policy.matchedVerses.slice(0, 24);
+        // Devotional research is selected by theme directly against the Firestore
+        // Master TB database. Only the exact 1–3 verse texts leave the browser.
+        body.masterBibleVerses = isDevotionalResearch
+          ? selectRelevantMasterBibleVerses(database, String(body.topicHint ?? ''), 3)
+          : policy.matchedVerses.slice(0, 24);
         body.masterBibleActive = policy.masterActive;
         body.masterBibleSourceName = database?.report.sourceName ?? '';
         nextBody = JSON.stringify(body);
