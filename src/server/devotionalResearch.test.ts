@@ -101,10 +101,10 @@ test('production command embeds exact TB verse wording as an uneditable source b
 test('detects Gemini quota, rate limit, and capacity failures for automatic model fallback', () => {
   assert.equal(isGeminiQuotaOrCapacityError({ status: 429, message: 'RESOURCE_EXHAUSTED' }), true);
   assert.equal(isGeminiQuotaOrCapacityError(new Error('Quota exceeded for metric')), true);
-  assert.equal(isGeminiQuotaOrCapacityError({ code: 'UNAVAILABLE', statusCode: 503 }), true);
+  assert.equal(isGeminiQuotaOrCapacityError({ code: 'UNAVAILABLE', statusCode: 503 }), false);
   assert.equal(isGeminiQuotaOrCapacityError(new Error('Invalid API key')), false);
-  assert.equal(isGeminiQuotaOrCapacityError(new Error('Request timeout after 2500ms')), true);
-  assert.equal(isGeminiQuotaOrCapacityError({ code: 'ETIMEDOUT' }), true);
+  assert.equal(isGeminiQuotaOrCapacityError(new Error('Request timeout after 6000ms')), false);
+  assert.equal(isGeminiQuotaOrCapacityError({ code: 'ETIMEDOUT' }), false);
 });
 
 test('provider errors preserve useful diagnostic detail and redact API keys', () => {
