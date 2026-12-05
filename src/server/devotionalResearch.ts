@@ -58,7 +58,8 @@ export function buildDevotionalResearchPrompts(input: DevotionalResearchPromptIn
     '2. Jangan membuat kutipan ayat baru, jangan mengutip ayat yang tidak diberikan, dan jangan menciptakan referensi Alkitab lain.',
     '3. Referensi yang disebut di seluruh draf harus berasal dari daftar ayat yang diberikan.',
     '4. Bedakan dengan jelas kutipan TB (verbatim) dari penjelasan dan refleksi orisinalmu. Jangan menyajikan refleksi sebagai teks Alkitab.',
-    '5. Apabila teks ayat tidak cukup mendukung suatu klaim, jangan membuat klaim tersebut.',
+    '5. Apabila teks ayat tidak cukup mendukung suatu klaim, jangan membuat klaim tersebut.
+6. NARASI_RENUNGAN WAJIB memuat setidaknya satu kutipan langsung lengkap dari salah satu ayat yang diberikan, disertai referensi, dan disalin persis karakter demi karakter. Jika tidak dapat mempertahankan teks ayat persis, jangan keluarkan draf.',
     '',
     'TUGAS RENUNGAN:',
     'Buat renungan orisinal untuk pendengar Indonesia, hangat, alkitabiah, pastoral, mudah dipahami, dan relevan dengan kehidupan sehari-hari.',
@@ -83,7 +84,10 @@ export function buildDevotionalResearchPrompts(input: DevotionalResearchPromptIn
   return { systemInstruction, userPrompt };
 }
 
-export function parseDevotionalDraft(rawText: string): ParsedDevotionalDraft {
+export function parseDevotionalDraft(
+  rawText: string,
+  requiredVerses: DevotionalMasterVerse[] = []
+): ParsedDevotionalDraft {
   const cleaned = String(rawText || '')
     .replace(/^\x60{3}(?:text|markdown)?\s*/i, '')
     .replace(/\s*\x60{3}$/, '')
@@ -120,6 +124,12 @@ export function parseDevotionalDraft(rawText: string): ParsedDevotionalDraft {
   const missing = REQUIRED_LABELS.filter((label) => !get(label));
   if (missing.length > 0) {
     throw new Error('Format draf renungan tidak lengkap. Bagian yang belum ada: ' + missing.join(', ') + '.');
+  }
+  if (
+    requiredVerses.length > 0 &&
+    !requiredVerses.some((verse) => verse.text && draft.narrationDraft.includes(verse.text))
+  ) {
+    throw new Error('Naskah renungan tidak memuat kutipan verbatim dari Master Alkitab TB. Model wajib mengulang ayat persis seperti teks sumber.');
   }
   return draft;
 }
