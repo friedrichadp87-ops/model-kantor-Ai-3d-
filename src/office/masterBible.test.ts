@@ -111,7 +111,7 @@ describe('Master Alkitab Terjemahan Baru Parser & Building-Wide Policy', () => {
       'Filipi 4:6 TB VERSE TWO',
       '1 Petrus 5:7 TB VERSE THREE',
       'Yesaya 40:31 TB VERSE FOUR',
-    ].join('\\n'), 'master-tb-daily-test.txt');
+    ].join('\n'), 'master-tb-daily-test.txt');
 
     const date = new Date('2026-12-05T04:00:00.000Z');
     const first = selectRelevantMasterBibleVerses(db, '', 3, date);
