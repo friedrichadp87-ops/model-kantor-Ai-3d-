@@ -58,8 +58,8 @@ export function buildDevotionalResearchPrompts(input: DevotionalResearchPromptIn
     '2. Jangan membuat kutipan ayat baru, jangan mengutip ayat yang tidak diberikan, dan jangan menciptakan referensi Alkitab lain.',
     '3. Referensi yang disebut di seluruh draf harus berasal dari daftar ayat yang diberikan.',
     '4. Bedakan dengan jelas kutipan TB (verbatim) dari penjelasan dan refleksi orisinalmu. Jangan menyajikan refleksi sebagai teks Alkitab.',
-    '5. Apabila teks ayat tidak cukup mendukung suatu klaim, jangan membuat klaim tersebut.
-6. NARASI_RENUNGAN WAJIB memuat setidaknya satu kutipan langsung lengkap dari salah satu ayat yang diberikan, disertai referensi, dan disalin persis karakter demi karakter. Jika tidak dapat mempertahankan teks ayat persis, jangan keluarkan draf.',
+    '5. Apabila teks ayat tidak cukup mendukung suatu klaim, jangan membuat klaim tersebut.',
+    '6. NARASI_RENUNGAN WAJIB memuat setidaknya satu kutipan langsung lengkap dari salah satu ayat yang diberikan, disertai referensi, dan disalin persis karakter demi karakter. Jika tidak dapat mempertahankan teks ayat persis, jangan keluarkan draf.',
     '',
     'TUGAS RENUNGAN:',
     'Buat renungan orisinal untuk pendengar Indonesia, hangat, alkitabiah, pastoral, mudah dipahami, dan relevan dengan kehidupan sehari-hari.',
