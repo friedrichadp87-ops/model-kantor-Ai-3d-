@@ -60,12 +60,19 @@ interface DevotionalResearchResult {
   bibleReference: string;
   sourceName: string;
   coreSummary: string;
+  contextExplanation: string;
+  reflection: string;
+  narrationDraft: string;
+  closingPrayer: string;
   visualMood: string;
   recommendedCommand: string;
   sourceLinks: Array<{ title: string; uri: string }>;
   matchedMasterVerses: Array<{ ref: string; text: string }>;
   masterBibleActive: boolean;
   keySlotUsed: string;
+  providerUsed?: string;
+  modelUsed?: string;
+  sourceVerification?: string;
 }
 
 interface FloorWorkflowDrawerProps {
@@ -236,7 +243,7 @@ export function FloorWorkflowDrawer({
       }
       onDevotionalResearchEvent?.('done', `${data.title} (${data.bibleReference})`);
     } catch {
-      const msg = 'Koneksi ke server riset renungan Lantai 1 terputus.';
+      const msg = 'Koneksi riset renungan gagal. Periksa jaringan dan coba kembali.';
       setResearchError(msg);
       onDevotionalResearchEvent?.('error', msg);
     } finally {
@@ -461,11 +468,11 @@ export function FloorWorkflowDrawer({
                     aria-hidden="true"
                   />
                   <h3 className="text-xs font-bold">
-                    Riset Renungan Harian Valid (LAI / Sumber Terpercaya · 2m 50d)
+                    Riset Renungan dari Master Alkitab TB (AI Cloud · 2m 50d)
                   </h3>
                 </div>
                 <span className={`font-mono text-[10px] ${mutedTextClass}`}>
-                  Google Search + Master Alkitab TB
+                  Master Alkitab TB Firestore · AI Cloud
                 </span>
               </div>
 
@@ -474,7 +481,7 @@ export function FloorWorkflowDrawer({
                   type="text"
                   value={researchTopicHint}
                   onChange={(e) => setResearchTopicHint(e.target.value)}
-                  placeholder="Tema renungan hari ini (opsional, mis. pengharapan, doa, damai)..."
+                  placeholder="Tema renungan (opsional, mis. pengharapan, doa, damai)..."
                   className={`min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-[11px] focus:border-amber-500 focus:outline-none ${inputClass}`}
                 />
                 <button
@@ -493,12 +500,12 @@ export function FloorWorkflowDrawer({
                   ) : (
                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  <span>{researchLoading ? 'Mencari Sumber Valid...' : 'Ambil Renungan Valid'}</span>
+                  <span>{researchLoading ? 'Menyusun Renungan TB...' : 'Ambil Renungan Valid'}</span>
                 </button>
               </div>
 
               {researchError && (
-                <p className="mt-1.5 text-[11px] font-medium text-rose-600 dark:text-rose-300">
+                <p className="mt-1.5 whitespace-pre-wrap break-words text-[11px] font-medium text-rose-600 dark:text-rose-300">
                   {researchError}
                 </p>
               )}
@@ -540,9 +547,28 @@ export function FloorWorkflowDrawer({
                   <p className={`mt-1 leading-snug ${mutedTextClass}`}>
                     {researchResult.coreSummary}
                   </p>
+                  <p className={`mt-1 text-[10.5px] leading-snug ${mutedTextClass}`}>
+                    <span className="font-semibold">Konteks Ayat:</span> {researchResult.contextExplanation}
+                  </p>
+                  <p className={`mt-1 text-[10.5px] leading-snug ${mutedTextClass}`}>
+                    <span className="font-semibold">Refleksi:</span> {researchResult.reflection}
+                  </p>
+                  <div className={`mt-1.5 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border px-2 py-1.5 text-[10.5px] leading-relaxed ${
+                    isDark ? 'border-slate-700 bg-slate-950/70 text-slate-200' : 'border-slate-200 bg-slate-50 text-slate-700'
+                  }`}>
+                    <span className="font-semibold">Naskah Renungan ±2m 50d:</span>{' '}
+                    {researchResult.narrationDraft}
+                  </div>
+                  <p className={`mt-1 text-[10.5px] leading-snug ${mutedTextClass}`}>
+                    <span className="font-semibold">Doa Penutup:</span> {researchResult.closingPrayer}
+                  </p>
                   <p className={`mt-1 text-[10.5px] ${mutedTextClass}`}>
                     <span className="font-semibold">Animasi Latar:</span> {researchResult.visualMood}
                   </p>
+                  <p className={`mt-1 text-[10px] ${mutedTextClass}`}>
+                    Provider: {researchResult.providerUsed || 'AI Cloud'} · Model: {researchResult.modelUsed || 'Flash'}
+                  </p>
+
                   {researchResult.matchedMasterVerses.length > 0 && (
                     <div
                       className={`mt-1.5 rounded-md border px-2 py-1 text-[10.5px] ${
@@ -553,7 +579,7 @@ export function FloorWorkflowDrawer({
                     >
                       <span className="font-semibold">Verifikasi Master Alkitab TB: </span>
                       {researchResult.matchedMasterVerses
-                        .slice(0, 2)
+                        .slice(0, 3)
                         .map((v) => `${v.ref} "${v.text}"`)
                         .join(' ')}
                     </div>

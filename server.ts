@@ -68,6 +68,14 @@ import {
 import { normalizeNetlifyApiPath } from './src/server/netlifyPath.ts';
 import { sanitizeEnvDefault } from './src/server/envSecrets.ts';
 import {
+  buildDevotionalFailureMessage,
+  buildDevotionalProductionCommand,
+  buildDevotionalResearchPrompts,
+  DEVOTIONAL_GEMINI_MODELS,
+  isGeminiQuotaOrCapacityError,
+  parseDevotionalDraft,
+} from './src/server/devotionalResearch.ts';
+import {
   deleteProviderSecret,
   getProviderSecretStatus,
   loadProviderSecrets,
@@ -269,10 +277,14 @@ function resolveOpenAIKeyForChannel(
 }
 
 async function requestOpenAIChatCompletion(
-  apiKey: string, systemInstruction: string, userPrompt: string, jsonMode = false
+  apiKey: string,
+  systemInstruction: string,
+  userPrompt: string,
+  jsonMode = false,
+  timeoutMs = 55000
 ): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 55000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -369,7 +381,7 @@ function createGeminiClient(channelId?: ShortsChannelId): GoogleGenAI {
   });
 }
 
-function createGeminiClientWithMeta(channelId?: ShortsChannelId): {
+function createGeminiClientWithMeta(channelId?: ShortsChannelId, timeoutMs?: number): {
   ai: GoogleGenAI;
   keySlotUsed: string;
   source: 'dedicated' | 'fallback_global';
@@ -382,6 +394,9 @@ function createGeminiClientWithMeta(channelId?: ShortsChannelId): {
         headers: {
           'User-Agent': 'aistudio-build',
         },
+        ...(timeoutMs
+          ? { timeout: timeoutMs, retryOptions: { attempts: 1 } }
+          : {}),
       },
     }),
     keySlotUsed: resolved.keySlotUsed,
@@ -851,9 +866,15 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
     });
   });
 
-  // Lantai 1 Daily Faith & Inspiration — Riset Sumber Renungan Harian Valid (LAI / Sumber Terpercaya) via Google Search Grounding
+  // Lantai 1 Daily Faith & Inspiration — research directly from the owner's Firestore Master TB.
+  // No Google Search Grounding is used in this endpoint.
   app.post('/api/devotional/research', async (req, res) => {
-    const body = req.body as { topicHint?: string } | undefined;
+    const body = req.body as {
+      topicHint?: string;
+      masterBibleVerses?: unknown;
+      masterBibleActive?: boolean;
+      masterBibleSourceName?: string;
+    } | undefined;
     const topicHint = String(body?.topicHint ?? '').trim().slice(0, 180);
     const todayWib = new Intl.DateTimeFormat('id-ID', {
       timeZone: 'Asia/Jakarta',
@@ -863,135 +884,125 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
       year: 'numeric',
     }).format(new Date());
 
-    const biblePolicy = { policyBlock: getMasterBibleContext(body) };
-
-    const systemInstruction = `Kamu adalah Tim Riset Renungan Harian Lantai 1 (Daily Faith & Inspiration) di Kantor AI 3D.
-Tugasmu mencari dan menyusun ringkasan tema renungan harian Kristen yang VALID, alkitabiah, dan memberkati untuk hari ini (${todayWib}), memprioritaskan sumber terpercaya seperti Lembaga Alkitab Indonesia (LAI / alkitab.or.id), Sabda.org, atau renungan harian gerejawi yang sah.
-
-${biblePolicy.policyBlock}
-
-ATURAN FORMAT KELUARAN:
-Kembalikan ringkasan yang jelas dalam Bahasa Indonesia dengan baris berlabel tepat seperti ini (tanpa markdown codefence):
-JUDUL: <judul renungan harian yang hangat & memberkati>
-AYAT: <referensi kitab pasal:ayat Terjemahan Baru, misal Mazmur 27:14 atau Filipi 4:6-7>
-SUMBER_VALID: <nama lembaga/sumber renungan valid yang dirujuk>
-PESAN_INTI: <2-3 kalimat ringkasan makna renungan untuk durasi 2 menit 50 detik>
-MOOD_ANIMASI: <saran visual latar animasi lembut yang selaras dengan isi renungan ini>
-PERINTAH_PRODUKSI: <1 paragraf instruksi siap eksekusi untuk membuat renungan 2 menit 50 detik (170 detik) dengan animasi latar selaras isi renungan>`;
-
-    const userPrompt = topicHint
-      ? `Carikan inspirasi renungan harian Kristen yang valid (utamakan Lembaga Alkitab Indonesia / sumber terpercaya) untuk ${todayWib} dengan fokus tema: "${topicHint}". Pastikan berakar kuat pada Alkitab Terjemahan Baru.`
-      : `Carikan inspirasi renungan harian Kristen yang valid (utamakan Lembaga Alkitab Indonesia / alkitab.or.id / Sabda / renungan harian terpercaya) untuk hari ini (${todayWib}) yang sangat memberkati pendengar dalam format narasi 2 menit 50 detik.`;
-
-    try {
-      const { ai, keySlotUsed } = createGeminiClientWithMeta('daily-faith-inspiration');
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: userPrompt,
-        config: {
-          systemInstruction,
-          tools: [{ googleSearch: {} }],
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
+    const matchedMasterVerses = getMasterBibleVerses(body).slice(0, 3);
+    if (!isMasterBibleActive(body) || matchedMasterVerses.length === 0) {
+      res.status(409).json({
+        error: 'Master Alkitab Terjemahan Baru belum aktif atau belum memuat ayat. Masuk ke akun Google pemilik, lalu pastikan Master Alkitab TB sudah tersinkronisasi dari Firestore sebelum mengambil renungan.',
       });
-
-      const rawText = (response.text ?? '').trim();
-      const extractField = (label: string): string => {
-        const re = new RegExp(`^${label}\\s*:\\s*(.+)$`, 'im');
-        const m = re.exec(rawText);
-        return m ? m[1].trim() : '';
-      };
-
-      const title =
-        extractField('JUDUL') || `Renungan Harian ${todayWib}: Pengharapan di Dalam Tuhan`;
-      const rawRef = extractField('AYAT');
-      const detectedRefs = extractIndonesianBibleReferences(`${rawRef} ${rawText}`);
-      const bibleReference = detectedRefs[0] || rawRef || 'Mazmur 27:14';
-      const sourceName =
-        extractField('SUMBER_VALID') || 'Lembaga Alkitab Indonesia (LAI) & Alkitab Terjemahan Baru';
-      const coreSummary =
-        extractField('PESAN_INTI') ||
-        rawText.replace(/\s+/g, ' ').slice(0, 320) ||
-        'Renungan harian penuh pengharapan yang berakar pada firman Tuhan Terjemahan Baru.';
-      const visualMood =
-        extractField('MOOD_ANIMASI') ||
-        'Cahaya fajar keemasan lembut di atas perbukitan tenang dan aliran air damai yang mengikuti alur renungan.';
-      const recommendedCommand =
-        extractField('PERINTAH_PRODUKSI') ||
-        `Susun renungan harian penuh berkat berdurasi 2 menit 50 detik (170 detik) berjudul "${title}" berdasarkan Alkitab Terjemahan Baru ${bibleReference}. ${coreSummary} Sesuaikan animasi latar yang damai: ${visualMood}`;
-
-      const groundingChunks =
-        (
-          response.candidates?.[0] as
-            | {
-                groundingMetadata?: {
-                  groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
-                };
-              }
-            | undefined
-        )?.groundingMetadata?.groundingChunks ?? [];
-
-      const sourceLinks: Array<{ title: string; uri: string }> = [];
-      for (const chunk of groundingChunks) {
-        const uri = chunk.web?.uri?.trim();
-        const linkTitle = chunk.web?.title?.trim() || uri || '';
-        if (uri && !sourceLinks.some((l) => l.uri === uri)) {
-          sourceLinks.push({ title: linkTitle, uri });
-        }
-      }
-
-      const matchedMasterVerses = getMasterBibleVerses(body, bibleReference);
-
-      res.json({
-        dateLabel: todayWib,
-        title,
-        bibleReference,
-        sourceName,
-        coreSummary,
-        visualMood,
-        recommendedCommand,
-        sourceLinks: sourceLinks.slice(0, 5),
-        matchedMasterVerses,
-        masterBibleActive: isMasterBibleActive(body),
-        keySlotUsed,
-        researchedAt: new Date().toISOString(),
-      });
-    } catch (err) {
-      const openai = resolveOpenAIKeyForChannel('daily-faith-inspiration');
-      if (openai) {
-        try {
-          const rawText = await requestOpenAIChatCompletion(openai.apiKey, systemInstruction, userPrompt);
-          const lines = rawText.split(String.fromCharCode(10));
-          const extractFallback = (label: string): string => {
-            const line = lines.find((item) => item.toLowerCase().startsWith(label.toLowerCase() + ':'));
-            return line ? line.slice(label.length + 1).trim() : '';
-          };
-          const title = extractFallback('JUDUL') || 'Renungan Harian: Pengharapan di Dalam Tuhan';
-          const rawRef = extractFallback('AYAT');
-          const references = extractIndonesianBibleReferences(rawRef);
-          const bibleReference = references[0] || rawRef || 'Mazmur 27:14';
-          const coreSummary = extractFallback('PESAN_INTI') || rawText.slice(0, 320);
-          const visualMood = extractFallback('MOOD_ANIMASI') || 'Cahaya fajar lembut di alam yang tenang.';
-          const recommendedCommand = extractFallback('PERINTAH_PRODUKSI') ||
-            'Buat renungan berdasarkan ' + bibleReference + '. ' + coreSummary;
-          res.json({
-            dateLabel: todayWib, title, bibleReference,
-            sourceName: 'Rangkuman AI (belum diverifikasi lewat Google Search)',
-            coreSummary, visualMood, recommendedCommand,
-            sourceLinks: [], matchedMasterVerses: getMasterBibleVerses(body, bibleReference),
-            masterBibleActive: isMasterBibleActive(body), keySlotUsed: openai.keySlotUsed,
-            providerUsed: 'openai (fallback)',
-            sourceVerification: 'Fallback OpenAI tidak memiliki Google Search grounding. Periksa referensi sebelum produksi.',
-            researchedAt: new Date().toISOString(),
-          });
-          return;
-        } catch (openAiError) {
-          err = openAiError;
-        }
-      }
-      const mapped = mapGeminiApiError(err, 'Gagal mengambil riset renungan. Periksa Gemini/OpenAI Cloud dan kuota.');
-      res.status(mapped.statusCode).json({ error: mapped.message });
+      return;
     }
+
+    const sourceName =
+      typeof body?.masterBibleSourceName === 'string' && body.masterBibleSourceName.trim()
+        ? body.masterBibleSourceName.trim().slice(0, 200)
+        : 'Master Alkitab Terjemahan Baru (Firestore)';
+    const prompts = buildDevotionalResearchPrompts({
+      topicHint,
+      dateLabel: todayWib,
+      sourceName,
+      verses: matchedMasterVerses,
+    });
+
+    const failures: Array<{ provider: string; model: string; error: unknown }> = [];
+    let selectedDraft: ReturnType<typeof parseDevotionalDraft> | null = null;
+    let providerUsed = '';
+    let modelUsed = '';
+    let keySlotUsed = '';
+    let openAiAvailable = false;
+
+    let geminiClient: ReturnType<typeof createGeminiClientWithMeta> | null = null;
+    try {
+      geminiClient = createGeminiClientWithMeta('daily-faith-inspiration', 2500);
+      keySlotUsed = geminiClient.keySlotUsed;
+    } catch (error) {
+      failures.push({ provider: 'Gemini', model: 'key-resolution', error });
+    }
+
+    if (geminiClient) {
+      for (const model of DEVOTIONAL_GEMINI_MODELS) {
+        try {
+          const response = await geminiClient.ai.models.generateContent({
+            model,
+            contents: prompts.userPrompt,
+            config: {
+              systemInstruction: prompts.systemInstruction,
+              temperature: 0.45,
+              maxOutputTokens: 1800,
+            },
+          });
+          const rawText = String(response.text ?? '').trim();
+          if (!rawText) throw new Error('Gemini mengembalikan respons kosong.');
+          selectedDraft = parseDevotionalDraft(rawText, matchedMasterVerses);
+          providerUsed = 'gemini';
+          modelUsed = model;
+          break;
+        } catch (error) {
+          failures.push({ provider: 'Gemini', model, error });
+          // Only retry another Flash model for quota/capacity/model availability errors.
+          if (!isGeminiQuotaOrCapacityError(error)) break;
+        }
+      }
+    }
+
+    const openai = resolveOpenAIKeyForChannel('daily-faith-inspiration');
+    openAiAvailable = Boolean(openai);
+
+    if (!selectedDraft && openai) {
+      const openAiModel = process.env.OPENAI_LLM_MODEL || 'gpt-4.1-mini';
+      try {
+        const rawText = await requestOpenAIChatCompletion(
+          openai.apiKey,
+          prompts.systemInstruction,
+          prompts.userPrompt,
+          false,
+          2500
+        );
+        selectedDraft = parseDevotionalDraft(rawText, matchedMasterVerses);
+        providerUsed = 'openai (fallback)';
+        modelUsed = openAiModel;
+        keySlotUsed = openai.keySlotUsed;
+      } catch (error) {
+        failures.push({ provider: 'OpenAI', model: openAiModel, error });
+      }
+    }
+
+    if (!selectedDraft) {
+      const failure = buildDevotionalFailureMessage(failures, openAiAvailable);
+      res.status(failure.statusCode).json({ error: failure.message, providerFailures: failures.map((item) => ({
+        provider: item.provider,
+        model: item.model,
+      })) });
+      return;
+    }
+
+    const bibleReference = matchedMasterVerses[0].ref;
+    const recommendedCommand = buildDevotionalProductionCommand(
+      selectedDraft,
+      matchedMasterVerses,
+      todayWib
+    );
+
+    res.json({
+      dateLabel: todayWib,
+      title: selectedDraft.title,
+      bibleReference,
+      sourceName,
+      coreSummary: selectedDraft.coreSummary,
+      contextExplanation: selectedDraft.contextExplanation,
+      reflection: selectedDraft.reflection,
+      narrationDraft: selectedDraft.narrationDraft,
+      closingPrayer: selectedDraft.closingPrayer,
+      visualMood: selectedDraft.visualMood,
+      recommendedCommand,
+      sourceLinks: [],
+      matchedMasterVerses,
+      masterBibleActive: true,
+      keySlotUsed,
+      providerUsed,
+      modelUsed,
+      sourceVerification: 'Seluruh kutipan ayat diambil persis dari Master Alkitab TB Firestore. AI hanya menyusun konteks, refleksi, narasi, dan doa; AI dilarang mengubah atau mengarang teks ayat.',
+      researchedAt: new Date().toISOString(),
+    });
   });
 
   app.get('/api/health', (_req, res) => {

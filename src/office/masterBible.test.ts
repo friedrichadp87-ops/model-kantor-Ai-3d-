@@ -5,6 +5,7 @@ import {
   classifyMasterBibleSyncResponse,
   formatDurationLabelId,
   parseMasterBibleContent,
+  selectRelevantMasterBibleVerses,
 } from './masterBible';
 
 describe('Master Alkitab Terjemahan Baru Parser & Building-Wide Policy', () => {
@@ -80,6 +81,48 @@ describe('Master Alkitab Terjemahan Baru Parser & Building-Wide Policy', () => {
     assert.equal(result.matchedVerses.length, 1);
     assert.ok(result.policyBlock.includes('SELURUH LANTAI 1, 2 & 3'));
     assert.ok(result.policyBlock.includes('Nantikanlah TUHAN! Kuatkanlah dan teguhkanlah hatimu!'));
+  });
+
+  it('selects up to three relevant verses from the exact Firestore Master TB text for a topic', () => {
+    const exactTexts = {
+      'Mazmur 27:14': 'TB TEXT ASLI — Nantikanlah TUHAN dan kuatkanlah hatimu.',
+      'Roma 15:13': 'TB TEXT ASLI — Allah sumber pengharapan memenuhi kamu.',
+      'Yesaya 40:31': 'TB TEXT ASLI — Orang-orang yang menanti-nantikan TUHAN mendapat kekuatan baru.',
+    };
+    const db = parseMasterBibleContent(JSON.stringify({
+      Mazmur: { '27': { '14': exactTexts['Mazmur 27:14'] } },
+      Roma: { '15': { '13': exactTexts['Roma 15:13'] } },
+      Yesaya: { '40': { '31': exactTexts['Yesaya 40:31'] } },
+    }), 'master-tb-test.json');
+
+    const selected = selectRelevantMasterBibleVerses(db, 'pengharapan', 3, new Date('2026-12-05T04:00:00.000Z'));
+    assert.equal(selected.length, 3);
+    assert.deepEqual(selected.map((verse) => verse.ref), [
+      'Mazmur 27:14',
+      'Roma 15:13',
+      'Yesaya 40:31',
+    ]);
+    assert.deepEqual(selected.map((verse) => verse.text), Object.values(exactTexts));
+  });
+
+  it('selects a deterministic daily verse set from Master TB when topic is empty', () => {
+    const db = parseMasterBibleContent([
+      'Mazmur 27:14 TB VERSE ONE',
+      'Filipi 4:6 TB VERSE TWO',
+      '1 Petrus 5:7 TB VERSE THREE',
+      'Yesaya 40:31 TB VERSE FOUR',
+    ].join('\n'), 'master-tb-daily-test.txt');
+
+    const date = new Date('2026-12-05T04:00:00.000Z');
+    const first = selectRelevantMasterBibleVerses(db, '', 3, date);
+    const second = selectRelevantMasterBibleVerses(db, '', 3, date);
+    assert.equal(first.length, 3);
+    assert.deepEqual(second, first);
+    for (const verse of first) assert.ok(verse.text.startsWith('TB VERSE'));
+  });
+
+  it('does not invent a verse when the Master TB database is unavailable', () => {
+    assert.deepEqual(selectRelevantMasterBibleVerses(null, 'pengharapan'), []);
   });
 
   it('formats devotional 2m 50s (170s) and Shorts durations cleanly in Indonesian', () => {
