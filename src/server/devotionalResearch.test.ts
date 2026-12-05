@@ -26,7 +26,7 @@ const modelOutput = [
   'KONTEKS_AYAT: Pemazmur mengajak umat menantikan pertolongan Tuhan dengan hati yang teguh.',
   'PESAN_INTI: Pengharapan bertumbuh saat kita terus percaya kepada Tuhan.',
   'REFLEKSI: Dalam masa menunggu, kita tetap melakukan bagian kita dan berdoa.',
-  'NARASI_RENUNGAN: Ketika jawaban belum terlihat, jangan menyerah. Tuhan menguatkan hati kita.',
+  'NARASI_RENUNGAN: Mazmur 27:14 berkata, "' + verses[0].text + '" Ketika jawaban belum terlihat, jangan menyerah. Tuhan menguatkan hati kita.',
   'Doa dan kesetiaan menolong kita menjalani satu hari demi satu hari.',
   'DOA_PENUTUP: Tuhan, teguhkan hati kami dan ajar kami menantikan-Mu. Amin.',
   'MOOD_ANIMASI: Cahaya fajar yang perlahan menerangi bukit yang tenang.',
@@ -66,10 +66,19 @@ test('prompt supports daily devotional when no topic was entered', () => {
 test('parses all devotional sections including multiline narration', () => {
   const draft = parseDevotionalDraft(modelOutput);
   assert.equal(draft.title, 'Tetap Berharap kepada Tuhan');
+  assert.ok(draft.narrationDraft.includes(verses[0].text));
   assert.equal(draft.contextExplanation.length > 0, true);
   assert.equal(draft.reflection.length > 0, true);
   assert.match(draft.narrationDraft, /satu hari demi satu hari/);
   assert.match(draft.closingPrayer, /teguhkan hati kami/);
+});
+
+test('rejects a devotional narration that paraphrases instead of quoting an exact Master TB verse', () => {
+  const paraphrased = modelOutput.replace(verses[0].text, 'Tuhan meminta kita tetap kuat saat menunggu.');
+  assert.throws(
+    () => parseDevotionalDraft(paraphrased, verses),
+    /kutipan verbatim dari Master Alkitab TB/i
+  );
 });
 
 test('rejects incomplete devotional response rather than silently inventing missing sections', () => {
