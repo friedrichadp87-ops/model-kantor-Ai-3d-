@@ -94,6 +94,8 @@ test('detects Gemini quota, rate limit, and capacity failures for automatic mode
   assert.equal(isGeminiQuotaOrCapacityError(new Error('Quota exceeded for metric')), true);
   assert.equal(isGeminiQuotaOrCapacityError({ code: 'UNAVAILABLE', statusCode: 503 }), true);
   assert.equal(isGeminiQuotaOrCapacityError(new Error('Invalid API key')), false);
+  assert.equal(isGeminiQuotaOrCapacityError(new Error('Request timeout after 2500ms')), true);
+  assert.equal(isGeminiQuotaOrCapacityError({ code: 'ETIMEDOUT' }), true);
 });
 
 test('provider errors preserve useful diagnostic detail and redact API keys', () => {
