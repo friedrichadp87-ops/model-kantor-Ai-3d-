@@ -912,7 +912,7 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
 
     let geminiClient: ReturnType<typeof createGeminiClientWithMeta> | null = null;
     try {
-      geminiClient = createGeminiClientWithMeta('daily-faith-inspiration', 2500);
+      geminiClient = createGeminiClientWithMeta('daily-faith-inspiration', 6000);
       keySlotUsed = geminiClient.keySlotUsed;
     } catch (error) {
       failures.push({ provider: 'Gemini', model: 'key-resolution', error });
