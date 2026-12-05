@@ -932,7 +932,7 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
           });
           const rawText = String(response.text ?? '').trim();
           if (!rawText) throw new Error('Gemini mengembalikan respons kosong.');
-          selectedDraft = parseDevotionalDraft(rawText);
+          selectedDraft = parseDevotionalDraft(rawText, matchedMasterVerses);
           providerUsed = 'gemini';
           modelUsed = model;
           break;
@@ -957,7 +957,7 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
           false,
           2500
         );
-        selectedDraft = parseDevotionalDraft(rawText);
+        selectedDraft = parseDevotionalDraft(rawText, matchedMasterVerses);
         providerUsed = 'openai (fallback)';
         modelUsed = openAiModel;
         keySlotUsed = openai.keySlotUsed;
