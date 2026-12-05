@@ -505,7 +505,7 @@ export function FloorWorkflowDrawer({
               </div>
 
               {researchError && (
-                <p className="mt-1.5 text-[11px] font-medium text-rose-600 dark:text-rose-300">
+                <p className="mt-1.5 whitespace-pre-wrap break-words text-[11px] font-medium text-rose-600 dark:text-rose-300">
                   {researchError}
                 </p>
               )}
