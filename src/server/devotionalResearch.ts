@@ -162,7 +162,7 @@ export function isGeminiQuotaOrCapacityError(error: unknown): boolean {
     .join(' ')
     .toLowerCase();
 
-  return /429|resource_exhausted|quota|rate.?limit|503|unavailable|overloaded|high demand|model.{0,24}(not found|unavailable)/i.test(details);
+  return /429|resource_exhausted|quota|rate.?limit|503|unavailable|overloaded|high demand|timeout|deadline_exceeded|econnreset|etimedout|model.{0,24}(not found|unavailable)/i.test(details);
 }
 
 export function describeProviderFailure(error: unknown): string {
