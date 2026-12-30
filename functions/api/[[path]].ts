@@ -1,5 +1,5 @@
-import { handleCloudflareApiRequest } from '../../cloudflare/express-handler';
+import { handleCloudflarePagesApiRequest } from '../../cloudflare/pages-handler';
 
 export const onRequest = async (context: { request: Request }): Promise<Response> => {
-  return handleCloudflareApiRequest(context.request);
+  return handleCloudflarePagesApiRequest(context.request);
 };
