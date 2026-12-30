@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/dual-deploy-netlify-cloudflare
+      - experiment/cloudflare-worker
   pull_request:
     branches:
       - main

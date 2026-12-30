@@ -15,7 +15,9 @@ type SecretKey =
   | 'OPENAI_API_KEY'
   | 'OPENAI_API_KEY_DAILY_FAITH'
   | 'OPENAI_API_KEY_STORIES_3D'
-  | 'OPENAI_API_KEY_FACTS_MYSTERIES';
+  | 'OPENAI_API_KEY_FACTS_MYSTERIES'
+  | 'OPENROUTER_API_KEY'
+  | 'GROQ_API_KEY';
 
 type SecretStatus = Record<SecretKey, {
   configured: boolean;
@@ -57,6 +59,24 @@ const groups: Array<{
       { key: 'OPENAI_API_KEY_DAILY_FAITH', label: 'Lantai 1 · Daily Faith & Inspiration', helper: 'Opsional, kuota terpisah.' },
       { key: 'OPENAI_API_KEY_STORIES_3D', label: 'Lantai 2 · Bible Stories 3D', helper: 'Opsional, kuota terpisah.' },
       { key: 'OPENAI_API_KEY_FACTS_MYSTERIES', label: 'Lantai 3 · Bible Facts & Mysteries', helper: 'Opsional, kuota terpisah.' },
+    ],
+  },
+  {
+    title: 'OpenRouter API',
+    description: 'Fallback provider kedua setelah Gemini untuk orkestrasi agen.',
+    link: 'https://openrouter.ai/keys',
+    linkLabel: 'Ambil OpenRouter API Key',
+    fields: [
+      { key: 'OPENROUTER_API_KEY', label: 'Kunci OpenRouter', helper: 'Fallback cloud AI jika Gemini tidak tersedia.' },
+    ],
+  },
+  {
+    title: 'Groq API',
+    description: 'Fallback provider ketiga setelah Gemini dan OpenRouter.',
+    link: 'https://console.groq.com/keys',
+    linkLabel: 'Ambil Groq API Key',
+    fields: [
+      { key: 'GROQ_API_KEY', label: 'Kunci Groq', helper: 'Fallback terakhir untuk tugas teks agen.' },
     ],
   },
   {

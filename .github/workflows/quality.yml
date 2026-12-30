@@ -6,6 +6,7 @@ on:
       - main
       - security/**
       - feature/**
+      - experiment/**
   pull_request:
     branches:
       - main

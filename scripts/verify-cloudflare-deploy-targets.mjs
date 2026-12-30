@@ -31,7 +31,14 @@ assert.equal(workerConfig.assets?.directory, './dist');
 assert.ok(workerConfig.assets?.run_worker_first?.includes('/api/*'));
 assert.equal(workerConfig.vars?.FIREBASE_PROJECT_ID, 'kantor-ai-3d-8ba51');
 assert.equal('d1_databases' in workerConfig, false, 'Application data must remain in Firebase Firestore, not D1.');
-assert.equal('queues' in workerConfig, false, 'Cloud jobs Queue is disabled; the app uses Firebase and the local SQLite Worker.');
+assert.equal(workerConfig.queues?.producers?.find((item) => item.binding === 'AGENT_QUEUE')?.queue, 'kantor-ai-agent-queue');
+const queueConsumer = workerConfig.queues?.consumers?.find((item) => item.queue === 'kantor-ai-agent-queue');
+assert.ok(queueConsumer, 'Autonomous orchestrator Queue consumer must be configured.');
+assert.equal(queueConsumer.max_batch_size, 1);
+assert.equal(queueConsumer.max_retries, 3);
+assert.equal(queueConsumer.dead_letter_queue, 'kantor-ai-agent-dlq');
+assert.ok(workerConfig.triggers?.crons?.includes('*/15 * * * *'));
+assert.equal('queues' in pagesConfig, false, 'Pages configuration must not be changed by the Worker queue setup.');
 assert.equal('r2_buckets' in workerConfig, false, 'Binary media storage is not configured on Cloudflare R2.');
 
 console.log('Cloudflare deployment verified: Worker/Pages hosting only; application data and auth use Firebase.');

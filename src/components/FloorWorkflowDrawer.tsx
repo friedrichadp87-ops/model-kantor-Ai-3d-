@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { AutonomousOrchestratorPanel } from './AutonomousOrchestratorPanel';
 import {
   ArrowRight,
   BookMarked,
@@ -444,6 +445,8 @@ export function FloorWorkflowDrawer({
           </button>
         </div>
       </div>
+
+      <AutonomousOrchestratorPanel floorId={floorId} lighting={lighting} firebaseSignedIn={firebaseSignedIn} />
 
       {/* Main Split Content: Left = 8-Stage Channel Workflow + L1 Valid Source Research, Right = Master Bible TB + Profile + Queue */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-4 py-3 lg:grid-cols-[1.58fr_1.08fr]">

@@ -884,7 +884,8 @@ service cloud.firestore {
           'ELEVENLABS_API_KEY_STORIES_3D',
           'ELEVENLABS_API_KEY_FACTS_MYSTERIES',
           'OPENAI_API_KEY', 'OPENAI_API_KEY_DAILY_FAITH',
-          'OPENAI_API_KEY_STORIES_3D', 'OPENAI_API_KEY_FACTS_MYSTERIES'
+          'OPENAI_API_KEY_STORIES_3D', 'OPENAI_API_KEY_FACTS_MYSTERIES',
+          'OPENROUTER_API_KEY', 'GROQ_API_KEY'
         ])
         && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY')
         && validProviderKeyField(data.apiKeys, 'GEMINI_API_KEY_DAILY_FAITH')
@@ -898,6 +899,8 @@ service cloud.firestore {
         && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY_DAILY_FAITH')
         && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY_STORIES_3D')
         && validProviderKeyField(data.apiKeys, 'OPENAI_API_KEY_FACTS_MYSTERIES')
+        && validProviderKeyField(data.apiKeys, 'OPENROUTER_API_KEY')
+        && validProviderKeyField(data.apiKeys, 'GROQ_API_KEY')
         && data.updatedAt is timestamp;
     } 
 
@@ -1584,6 +1587,29 @@ service cloud.firestore {
         && (!('uploadId' in request.resource.data)
           || (request.resource.data.uploadId is string && request.resource.data.uploadId.size() <= 100));
       allow delete: if isGoogleOwner(uid);
+    }
+
+    // ------------------------------------------------------------
+    // AUTONOMOUS 39-AGENT ORCHESTRATOR
+    // Worker service account writes these records. Signed-in owner clients
+    // may read only documents belonging to their own Google account.
+    // ------------------------------------------------------------
+
+    match /production_jobs/{jobId} {
+      allow read: if resource.data.ownerUid is string
+        && isGoogleOwner(resource.data.ownerUid);
+      allow create, update, delete: if false;
+    }
+
+    match /orchestrator_employee_status/{statusId} {
+      allow read: if resource.data.ownerUid is string
+        && isGoogleOwner(resource.data.ownerUid);
+      allow create, update, delete: if false;
+    }
+
+    // Telegram update IDs are private Worker idempotency markers.
+    match /orchestrator_telegram_updates/{updateId} {
+      allow read, write: if false;
     }
 
     // ------------------------------------------------------------

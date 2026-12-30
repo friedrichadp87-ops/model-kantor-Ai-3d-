@@ -13,5 +13,29 @@
   },
   "vars": {
     "FIREBASE_PROJECT_ID": "kantor-ai-3d-8ba51"
-  }
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "AGENT_QUEUE",
+        "queue": "kantor-ai-agent-queue"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "kantor-ai-agent-queue",
+        "max_batch_size": 1,
+        "max_retries": 3,
+        "dead_letter_queue": "kantor-ai-agent-dlq"
+      }
+    ]
+  },
+  "triggers": {
+    "crons": [
+      "*/15 * * * *"
+    ]
+  },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ]
 }

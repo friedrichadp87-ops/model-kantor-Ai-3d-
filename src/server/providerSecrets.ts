@@ -19,6 +19,8 @@ export const PROVIDER_SECRET_KEYS = [
   'OPENAI_API_KEY_DAILY_FAITH',
   'OPENAI_API_KEY_STORIES_3D',
   'OPENAI_API_KEY_FACTS_MYSTERIES',
+  'OPENROUTER_API_KEY',
+  'GROQ_API_KEY',
 ] as const;
 
 export type ProviderSecretKey = (typeof PROVIDER_SECRET_KEYS)[number];

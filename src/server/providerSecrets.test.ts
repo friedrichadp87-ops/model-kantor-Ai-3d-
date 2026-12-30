@@ -19,11 +19,13 @@ test('all Gemini and ElevenLabs API key slots round-trip through Firestore map v
     ELEVENLABS_API_KEY_DAILY_FAITH: 'eleven-daily-test-key',
     ELEVENLABS_API_KEY_STORIES_3D: 'eleven-stories-test-key',
     ELEVENLABS_API_KEY_FACTS_MYSTERIES: 'eleven-facts-test-key',
+    OPENROUTER_API_KEY: 'openrouter-test-key',
+    GROQ_API_KEY: 'groq-test-key',
   };
   const encoded = encodeProviderSecretMap(secrets);
   assert.deepEqual(decodeProviderSecretMap(encoded), secrets);
   assert.equal(JSON.stringify(encoded).includes('GEMINI_API_KEY'), true);
-  assert.equal(PROVIDER_SECRET_KEYS.length, 12);
+  assert.equal(PROVIDER_SECRET_KEYS.length, 14);
 });
 
 test('status reports only whether each key is saved, never its value', () => {
