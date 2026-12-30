@@ -136,7 +136,7 @@ jobs:
             exit 1
           fi
 
-          npx wrangler pages dev dist --port 8788 --service KANTOR_API=kantor-ai-3d-worker > /tmp/kantor-pages.log 2>&1 &
+          npx wrangler pages dev dist --port 8788 --service KANTOR_API=kantor-ai-3d > /tmp/kantor-pages.log 2>&1 &
           PAGES_PID=$!
 
           PAGES_STATUS=""
