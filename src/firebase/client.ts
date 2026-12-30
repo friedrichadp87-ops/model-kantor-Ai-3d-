@@ -26,9 +26,19 @@ import {
   limit,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
 } from 'firebase/firestore';
 import { mergeProviderConfig, type ProviderConfig } from '../office/providerConfig';
+import {
+  formatDateAsWibTime,
+  getNextWeeklyOccurrence,
+  getWeeklyPublicationSlotId,
+  migrateWeeklySchedule,
+  PUBLICATION_DAYS,
+  PUBLICATION_FLOORS,
+  type PublicationSlot,
+} from '../office/workspaceDivisions';
 import {
   mergeChannelTemplates,
   type ChannelTemplatesMap,
@@ -338,6 +348,123 @@ export async function syncShortsQueueItemToFirestore(
   const path = FIRESTORE_PATHS.shortsQueueDoc(uid, item.id);
   const payload = sanitizeShortsQueueItemPayload(uid, item);
   return safeWriteDoc(path, payload as unknown as Record<string, unknown>);
+}
+
+export interface WeeklyPublicationScheduleSnapshot {
+  hasWeeklySlots: boolean;
+  slots: PublicationSlot[];
+  existingSlotIds: string[];
+}
+
+function parseWeeklyPublicationScheduleDocument(
+  documentId: string,
+  data: Record<string, unknown>
+): PublicationSlot | null {
+  const prefix = 'weekly-';
+  if (!documentId.startsWith(prefix)) return null;
+  const parts = documentId.slice(prefix.length).split('-');
+  if (parts.length < 4) return null;
+
+  const channelId = parts.slice(-3).join('-');
+  const dayKey = parts.slice(0, -3).join('-');
+  const day = PUBLICATION_DAYS.find((item) => item.key === dayKey);
+  const floor = PUBLICATION_FLOORS.find((item) => item.channelId === channelId);
+  if (!day || !floor) return null;
+
+  const scheduledAt = data.scheduledAt as { toDate?: () => Date } | undefined;
+  if (!scheduledAt || typeof scheduledAt.toDate !== 'function') return null;
+  const scheduledDate = scheduledAt.toDate();
+  if (!(scheduledDate instanceof Date) || !Number.isFinite(scheduledDate.getTime())) return null;
+
+  const contentId = typeof data.contentId === 'string' ? data.contentId : '';
+  const queueMode = contentId === '__AUTO_NEXT__' ? 'auto-next' : 'manual';
+  return {
+    id: getWeeklyPublicationSlotId(day.key, floor.channelId),
+    day: day.key,
+    dayLabel: day.label,
+    floorId: floor.floorId,
+    floorLabel: floor.floorLabel,
+    channelId: floor.channelId,
+    timeWib: formatDateAsWibTime(scheduledDate),
+    enabled: data.status === 'scheduled',
+    priorityDaily: floor.priorityDaily,
+    queueMode,
+    queueItemId: queueMode === 'manual' && contentId ? contentId : null,
+    sundayRestProtected: day.key === 'minggu',
+  };
+}
+
+export async function syncWeeklyPublicationSlotToFirestore(
+  uid: string,
+  slot: PublicationSlot
+): Promise<SyncWriteResult> {
+  const documentId = getWeeklyPublicationSlotId(slot.day, slot.channelId);
+  const path = 'users/' + uid + '/schedules/' + documentId;
+  try {
+    const slotRef = doc(db, 'users', uid, 'schedules', documentId);
+    const existing = await getDoc(slotRef);
+    const createdAt = existing.exists() ? existing.data().createdAt : serverTimestamp();
+    const contentId = slot.queueMode === 'auto-next' ? '__AUTO_NEXT__' : (slot.queueItemId ?? '');
+    await setDoc(slotRef, {
+      contentId,
+      channelId: slot.channelId,
+      scheduledAt: Timestamp.fromDate(getNextWeeklyOccurrence(slot.day, slot.timeWib)),
+      timezone: 'Asia/Jakarta',
+      status: slot.enabled ? 'scheduled' : 'paused',
+      createdAt,
+      updatedAt: serverTimestamp(),
+    });
+    return { ok: true, path };
+  } catch (error) {
+    const errInfo = buildFirestoreErrorInfo(error, OperationType.WRITE, path);
+    console.warn('Firestore Weekly Schedule Notice:', JSON.stringify(errInfo));
+    return {
+      ok: false,
+      permissionDenied: isPermissionDeniedError(error),
+      path,
+      errorMessage: errInfo.error,
+    };
+  }
+}
+
+export function subscribeWeeklyPublicationSchedule(
+  uid: string,
+  onData: (snapshot: WeeklyPublicationScheduleSnapshot) => void,
+  onError: (info: { permissionDenied: boolean; path: string; message: string }) => void
+): Unsubscribe {
+  const path = 'users/' + uid + '/schedules';
+  return onSnapshot(
+    collection(db, 'users', uid, 'schedules'),
+    (snapshot) => {
+      const existingSlotIds: string[] = [];
+      const parsedSlots: PublicationSlot[] = [];
+      snapshot.forEach((document) => {
+        if (!document.id.startsWith('weekly-')) return;
+        const slot = parseWeeklyPublicationScheduleDocument(
+          document.id,
+          document.data() as Record<string, unknown>
+        );
+        if (slot) {
+          existingSlotIds.push(document.id);
+          parsedSlots.push(slot);
+        }
+      });
+      onData({
+        hasWeeklySlots: existingSlotIds.length > 0,
+        slots: existingSlotIds.length > 0 ? migrateWeeklySchedule(parsedSlots) : [],
+        existingSlotIds,
+      });
+    },
+    (error) => {
+      const errInfo = buildFirestoreErrorInfo(error, OperationType.LIST, path);
+      console.warn('Firestore Weekly Schedule Subscription Notice:', JSON.stringify(errInfo));
+      onError({
+        permissionDenied: isPermissionDeniedError(error),
+        path,
+        message: errInfo.error,
+      });
+    }
+  );
 }
 
 export async function syncAgentTaskToFirestore(

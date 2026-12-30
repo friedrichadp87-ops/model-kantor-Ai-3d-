@@ -168,7 +168,7 @@ interface OfficeHUDProps {
   onResetChannelTemplate: (channelId: ShortsChannelId) => void;
   onUpdateScheduleSlot: (
     slotId: string,
-    patch: Partial<Pick<PublicationSlot, 'channelId' | 'queueItemId'>>
+    patch: Partial<Pick<PublicationSlot, 'enabled' | 'timeWib' | 'queueItemId' | 'queueMode'>>
   ) => void;
   onSendClipToProduction: (payload: {
     channelId: ShortsChannelId;

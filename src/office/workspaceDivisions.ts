@@ -199,93 +199,229 @@ export function validateChurchSourceInput(input: {
 }
 
 export type WeekdayKey = 'senin' | 'selasa' | 'rabu' | 'kamis' | 'jumat' | 'sabtu' | 'minggu';
+export type PublicationFloorId = 'L1' | 'L2' | 'L3';
+export type PublicationQueueMode = 'auto-next' | 'manual';
+
+export interface PublicationDayConfig {
+  key: WeekdayKey;
+  label: string;
+  jsDay: number;
+}
+
+export const PUBLICATION_DAYS: readonly PublicationDayConfig[] = [
+  { key: 'senin', label: 'Senin', jsDay: 1 },
+  { key: 'selasa', label: 'Selasa', jsDay: 2 },
+  { key: 'rabu', label: 'Rabu', jsDay: 3 },
+  { key: 'kamis', label: 'Kamis', jsDay: 4 },
+  { key: 'jumat', label: 'Jumat', jsDay: 5 },
+  { key: 'sabtu', label: 'Sabtu', jsDay: 6 },
+  { key: 'minggu', label: 'Minggu', jsDay: 0 },
+];
+
+export interface PublicationFloorConfig {
+  floorId: PublicationFloorId;
+  floorLabel: string;
+  channelId: ShortsChannelId;
+  channelLabel: string;
+  defaultTimeWib: string;
+  priorityDaily: boolean;
+}
+
+export const PUBLICATION_FLOORS: readonly PublicationFloorConfig[] = [
+  {
+    floorId: 'L1',
+    floorLabel: 'Daily Faith',
+    channelId: 'daily-faith-inspiration',
+    channelLabel: 'Daily Faith (Renungan Harian)',
+    defaultTimeWib: '05:00',
+    priorityDaily: true,
+  },
+  {
+    floorId: 'L2',
+    floorLabel: 'Stories 3D',
+    channelId: 'bible-stories-3d',
+    channelLabel: 'Bible Stories 3D',
+    defaultTimeWib: '17:00',
+    priorityDaily: false,
+  },
+  {
+    floorId: 'L3',
+    floorLabel: 'Facts & Mysteries',
+    channelId: 'bible-facts-mysteries',
+    channelLabel: 'Bible Facts & Mysteries',
+    defaultTimeWib: '20:00',
+    priorityDaily: false,
+  },
+];
 
 export interface PublicationSlot {
   id: string;
   day: WeekdayKey;
   dayLabel: string;
-  timeWib: string;
+  floorId: PublicationFloorId;
+  floorLabel: string;
   channelId: ShortsChannelId;
+  timeWib: string;
+  enabled: boolean;
+  priorityDaily: boolean;
+  queueMode: PublicationQueueMode;
   queueItemId: string | null;
   sundayRestProtected: boolean;
 }
 
-export function createDefaultWeeklySchedule(queue: ShortsQueueItem[]): PublicationSlot[] {
-  const firstByChannel = (ch: ShortsChannelId) =>
-    queue.find((q) => q.channelId === ch)?.id ?? null;
+export const WEEKLY_PUBLICATION_SCHEDULE_STORAGE_KEY = 'kantor-ai-3d.weekly-publication-schedule.v2';
+export const LEGACY_WEEKLY_PUBLICATION_SCHEDULE_KEYS = [
+  'kantor-ai-3d.weekly-publication-schedule',
+  'kantor-ai-3d.weeklySchedule',
+  'weeklySchedule',
+] as const;
 
-  return [
-    {
-      id: 'slot-senin',
-      day: 'senin',
-      dayLabel: 'Senin',
-      timeWib: '07:00 WIB',
-      channelId: 'daily-faith-inspiration',
-      queueItemId: firstByChannel('daily-faith-inspiration'),
-      sundayRestProtected: false,
-    },
-    {
-      id: 'slot-selasa',
-      day: 'selasa',
-      dayLabel: 'Selasa',
-      timeWib: '16:00 WIB',
-      channelId: 'bible-stories-3d',
-      queueItemId: firstByChannel('bible-stories-3d'),
-      sundayRestProtected: false,
-    },
-    {
-      id: 'slot-rabu',
-      day: 'rabu',
-      dayLabel: 'Rabu',
-      timeWib: '19:00 WIB',
-      channelId: 'bible-facts-mysteries',
-      queueItemId: firstByChannel('bible-facts-mysteries'),
-      sundayRestProtected: false,
-    },
-    {
-      id: 'slot-kamis',
-      day: 'kamis',
-      dayLabel: 'Kamis',
-      timeWib: '07:00 WIB',
-      channelId: 'daily-faith-inspiration',
+export function getWeeklyPublicationSlotId(day: WeekdayKey, channelId: ShortsChannelId): string {
+  return 'weekly-' + day + '-' + channelId;
+}
+
+function normalizeWibTime(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const match = /^\s*(\d{1,2}):(\d{2})/.exec(value);
+  if (!match) return fallback;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return fallback;
+  }
+  return String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+}
+
+export function createDefaultWeeklySchedule(_queue: ShortsQueueItem[] = []): PublicationSlot[] {
+  return PUBLICATION_DAYS.flatMap((day) =>
+    PUBLICATION_FLOORS.map((floor) => ({
+      id: getWeeklyPublicationSlotId(day.key, floor.channelId),
+      day: day.key,
+      dayLabel: day.label,
+      floorId: floor.floorId,
+      floorLabel: floor.floorLabel,
+      channelId: floor.channelId,
+      timeWib: floor.defaultTimeWib,
+      enabled: true,
+      priorityDaily: floor.priorityDaily,
+      queueMode: 'auto-next' as const,
       queueItemId: null,
-      sundayRestProtected: false,
-    },
-    {
-      id: 'slot-jumat',
-      day: 'jumat',
-      dayLabel: 'Jumat',
-      timeWib: '16:00 WIB',
-      channelId: 'bible-stories-3d',
-      queueItemId: null,
-      sundayRestProtected: false,
-    },
-    {
-      id: 'slot-sabtu',
-      day: 'sabtu',
-      dayLabel: 'Sabtu',
-      timeWib: '18:30 WIB',
-      channelId: 'bible-facts-mysteries',
-      queueItemId: null,
-      sundayRestProtected: false,
-    },
-    {
-      id: 'slot-minggu',
-      day: 'minggu',
-      dayLabel: 'Minggu',
-      timeWib: '17:00 WIB (setelah jeda 06:00–15:00)',
-      channelId: 'daily-faith-inspiration',
-      queueItemId: null,
-      sundayRestProtected: true,
-    },
-  ];
+      sundayRestProtected: day.key === 'minggu',
+    }))
+  );
+}
+
+/**
+ * Migrates the former seven-slot calendar and partially-written v2 calendars
+ * into the complete 21-slot model. Existing day/channel choices are retained
+ * where they map to one of the three supported channels.
+ */
+export function migrateWeeklySchedule(saved: unknown): PublicationSlot[] {
+  const defaults = createDefaultWeeklySchedule();
+  if (!Array.isArray(saved)) return defaults;
+
+  const byId = new Map(defaults.map((slot) => [slot.id, slot]));
+  for (const raw of saved) {
+    if (!raw || typeof raw !== 'object') continue;
+    const candidate = raw as Record<string, unknown>;
+    const day = PUBLICATION_DAYS.find((item) => item.key === candidate.day);
+    const floor = PUBLICATION_FLOORS.find((item) => item.channelId === candidate.channelId);
+    if (!day || !floor) continue;
+
+    const id = getWeeklyPublicationSlotId(day.key, floor.channelId);
+    const fallback = byId.get(id);
+    if (!fallback) continue;
+
+    const queueItemId =
+      typeof candidate.queueItemId === 'string' && candidate.queueItemId.trim()
+        ? candidate.queueItemId.trim().slice(0, 128)
+        : null;
+    const queueMode: PublicationQueueMode =
+      candidate.queueMode === 'manual' || candidate.queueMode === 'auto-next'
+        ? candidate.queueMode
+        : queueItemId
+          ? 'manual'
+          : 'auto-next';
+
+    byId.set(id, {
+      ...fallback,
+      timeWib: normalizeWibTime(candidate.timeWib, fallback.timeWib),
+      enabled:
+        typeof candidate.enabled === 'boolean'
+          ? candidate.enabled
+          : typeof candidate.active === 'boolean'
+            ? candidate.active
+            : true,
+      queueMode,
+      queueItemId: queueMode === 'manual' ? queueItemId : null,
+    });
+  }
+
+  return defaults.map((slot) => byId.get(slot.id) ?? slot);
 }
 
 export function isTimeInsideSundayRest(timeWib: string): boolean {
-  const match = /^(\d{1,2}):(\d{2})/.exec(timeWib.trim());
-  if (!match) return false;
-  const hour = Number(match[1]);
-  return hour >= 6 && hour < 15;
+  const normalized = normalizeWibTime(timeWib, '');
+  if (!normalized) return false;
+  const [hour, minute] = normalized.split(':').map(Number);
+  const minuteOfDay = hour * 60 + minute;
+  return minuteOfDay >= 6 * 60 && minuteOfDay < 15 * 60;
+}
+
+export function isSlotInsideSundayRest(slot: Pick<PublicationSlot, 'day' | 'timeWib'>): boolean {
+  return slot.day === 'minggu' && isTimeInsideSundayRest(slot.timeWib);
+}
+
+/** Returns the next future occurrence of a weekly slot as an absolute Date. */
+export function getNextWeeklyOccurrence(
+  day: WeekdayKey,
+  timeWib: string,
+  now: Date = new Date()
+): Date {
+  const normalized = normalizeWibTime(timeWib, '05:00');
+  const [hour, minute] = normalized.split(':').map(Number);
+  const targetDay = PUBLICATION_DAYS.find((item) => item.key === day)?.jsDay ?? 1;
+  const offsetMs = 7 * 60 * 60 * 1000;
+  const nowMs = now.getTime();
+  const nowWib = new Date(nowMs + offsetMs);
+  const currentDay = nowWib.getUTCDay();
+  const dayOffset = (targetDay - currentDay + 7) % 7;
+  let candidate = new Date(
+    Date.UTC(
+      nowWib.getUTCFullYear(),
+      nowWib.getUTCMonth(),
+      nowWib.getUTCDate() + dayOffset,
+      hour - 7,
+      minute,
+      0,
+      0
+    )
+  );
+  if (candidate.getTime() <= nowMs) {
+    candidate = new Date(candidate.getTime() + 7 * 24 * 60 * 60 * 1000);
+  }
+  return candidate;
+}
+
+export function formatDateAsWibTime(value: Date): string {
+  const wib = new Date(value.getTime() + 7 * 60 * 60 * 1000);
+  return String(wib.getUTCHours()).padStart(2, '0') + ':' +
+    String(wib.getUTCMinutes()).padStart(2, '0');
+}
+
+export function getNextReadyPublicationQueueItem(
+  queue: ShortsQueueItem[],
+  channelId: ShortsChannelId
+): ShortsQueueItem | null {
+  return queue
+    .filter(
+      (item) =>
+        item.channelId === channelId &&
+        item.stage === 'Siap Publikasi' &&
+        item.guardianStatus === 'LULUS'
+    )
+    .slice()
+    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))[0] ?? null;
 }
 
 export interface ChannelAnalyticsRow {

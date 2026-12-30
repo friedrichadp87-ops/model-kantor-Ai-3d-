@@ -21,6 +21,8 @@ import {
   subscribeAuthUser,
   subscribeShortsQueue,
   subscribeWorkHistory,
+  subscribeWeeklyPublicationSchedule,
+  syncWeeklyPublicationSlotToFirestore,
   subscribeMasterBible,
   appendWorkHistoryToFirestore,
   subscribeWorkspaceSettings,
@@ -84,6 +86,10 @@ import {
 import {
   createDefaultWeeklySchedule,
   getDivisionById,
+  LEGACY_WEEKLY_PUBLICATION_SCHEDULE_KEYS,
+  migrateWeeklySchedule,
+  WEEKLY_PUBLICATION_SCHEDULE_STORAGE_KEY,
+  getWeeklyPublicationSlotId,
   type PublicationSlot,
   type WorkspaceDivisionId,
 } from './office/workspaceDivisions';
@@ -127,9 +133,27 @@ function createInitialFloorTasksMap(): Record<string, TaskEntry[]> {
   return map;
 }
 
+function loadInitialWeeklyPublicationSchedule(): PublicationSlot[] {
+  if (typeof window === 'undefined') return createDefaultWeeklySchedule();
+  const keys = [WEEKLY_PUBLICATION_SCHEDULE_STORAGE_KEY, ...LEGACY_WEEKLY_PUBLICATION_SCHEDULE_KEYS];
+  for (const key of keys) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) continue;
+      return migrateWeeklySchedule(JSON.parse(raw));
+    } catch {
+      // Ignore only this malformed key and continue to older compatible copies.
+    }
+  }
+  return createDefaultWeeklySchedule();
+}
+
 export default function App() {
   const viewportRef = useRef<OfficeViewportHandle | null>(null);
   const activeShortsRunRef = useRef<string | null>(null);
+  const weeklyScheduleRef = useRef<PublicationSlot[]>(createDefaultWeeklySchedule());
+  const weeklyScheduleBootstrappedUidRef = useRef<string | null>(null);
+  const weeklyScheduleSeedSyncUidRef = useRef<string | null>(null);
 
   const initialBuilding = useRef<BuildingSimulationState | null>(null);
   if (!initialBuilding.current) {
@@ -191,9 +215,18 @@ export default function App() {
     }
   });
   const [shortsQueue, setShortsQueue] = useState<ShortsQueueItem[]>(createInitialShortsQueue);
-  const [weeklySchedule, setWeeklySchedule] = useState<PublicationSlot[]>(() =>
-    createDefaultWeeklySchedule(createInitialShortsQueue())
+  const [weeklySchedule, setWeeklySchedule] = useState<PublicationSlot[]>(
+    loadInitialWeeklyPublicationSchedule
   );
+  useEffect(() => {
+    weeklyScheduleRef.current = weeklySchedule;
+    try {
+      window.localStorage.setItem(WEEKLY_PUBLICATION_SCHEDULE_STORAGE_KEY, JSON.stringify(weeklySchedule));
+    } catch {
+      // The in-memory schedule remains usable when browser storage is unavailable.
+    }
+  }, [weeklySchedule]);
+
   const [channelTemplates, setChannelTemplates] = useState<ChannelTemplatesMap>(() => {
     try {
       const raw = window.localStorage.getItem(CHANNEL_TEMPLATES_STORAGE_KEY);
@@ -255,6 +288,8 @@ export default function App() {
           ])
         );
       } else {
+        weeklyScheduleBootstrappedUidRef.current = null;
+        weeklyScheduleSeedSyncUidRef.current = null;
         setWorkHistory([]);
         clearApiMasterBibleCache();
         setFirebaseSyncStatus((prev) => ({
@@ -395,6 +430,63 @@ export default function App() {
       handleSubError
     );
 
+
+    const unsubWeeklySchedule = subscribeWeeklyPublicationSchedule(
+      uid,
+      (snapshot) => {
+        if (!snapshot.hasWeeklySlots) {
+          if (weeklyScheduleBootstrappedUidRef.current === uid) return;
+          weeklyScheduleBootstrappedUidRef.current = uid;
+          const migrated = migrateWeeklySchedule(weeklyScheduleRef.current);
+          weeklyScheduleRef.current = migrated;
+          setWeeklySchedule(migrated);
+          weeklyScheduleSeedSyncUidRef.current = uid;
+          void Promise.all(migrated.map((slot) => syncWeeklyPublicationSlotToFirestore(uid, slot))).then(async (results) => {
+            const failedSlots = migrated.filter((_, index) => !results[index].ok);
+            if (failedSlots.length) {
+              const retryResults = await Promise.all(
+                failedSlots.map((slot) => syncWeeklyPublicationSlotToFirestore(uid, slot))
+              );
+              const failed = retryResults.find((result) => !result.ok);
+              if (failed) {
+                setFirebaseSyncStatus((prev) => ({
+                  ...prev,
+                  state: failed.permissionDenied ? 'permission-denied' : 'error',
+                  blockedPath: failed.permissionDenied ? failed.path : prev.blockedPath,
+                  message: failed.errorMessage || 'Gagal menyimpan sebagian kalender mingguan ke Firestore.',
+                }));
+              }
+            }
+          }).finally(() => {
+            if (weeklyScheduleSeedSyncUidRef.current === uid) {
+              weeklyScheduleSeedSyncUidRef.current = null;
+            }
+          });
+          return;
+        }
+
+        weeklyScheduleBootstrappedUidRef.current = uid;
+        const migrated = migrateWeeklySchedule([...weeklyScheduleRef.current, ...snapshot.slots]);
+        weeklyScheduleRef.current = migrated;
+        setWeeklySchedule(migrated);
+
+        // Repair an interrupted first write without overwriting existing weekly slot documents.
+        const existingIds = new Set(snapshot.existingSlotIds);
+        const missingSlots = migrated.filter(
+          (slot) => !existingIds.has(getWeeklyPublicationSlotId(slot.day, slot.channelId))
+        );
+        if (missingSlots.length && weeklyScheduleSeedSyncUidRef.current !== uid) {
+          weeklyScheduleSeedSyncUidRef.current = uid;
+          void Promise.all(missingSlots.map((slot) => syncWeeklyPublicationSlotToFirestore(uid, slot))).finally(() => {
+            if (weeklyScheduleSeedSyncUidRef.current === uid) {
+              weeklyScheduleSeedSyncUidRef.current = null;
+            }
+          });
+        }
+      },
+      handleSubError
+    );
+
     // Sync the building-wide Master Bible with Firestore, then listen for updates from
     // other signed-in devices so all three floors keep using the same uploaded edition.
     let bibleSyncActive = true;
@@ -488,6 +580,7 @@ export default function App() {
       bibleSyncActive = false;
       unsubSettings();
       unsubQueue();
+      unsubWeeklySchedule();
       unsubHistory();
       unsubscribeMasterBible?.();
     };
@@ -1351,12 +1444,30 @@ export default function App() {
   }, []);
 
   const handleUpdateScheduleSlot = useCallback(
-    (slotId: string, patch: Partial<Pick<PublicationSlot, 'channelId' | 'queueItemId'>>) => {
-      setWeeklySchedule((prev) =>
-        prev.map((slot) => (slot.id === slotId ? { ...slot, ...patch } : slot))
+    (
+      slotId: string,
+      patch: Partial<Pick<PublicationSlot, 'enabled' | 'timeWib' | 'queueItemId' | 'queueMode'>>
+    ) => {
+      const next = weeklyScheduleRef.current.map((slot) =>
+        slot.id === slotId ? { ...slot, ...patch } : slot
       );
+      weeklyScheduleRef.current = next;
+      setWeeklySchedule(next);
+      const updatedSlot = next.find((slot) => slot.id === slotId);
+      if (firebaseUser && updatedSlot) {
+        void syncWeeklyPublicationSlotToFirestore(firebaseUser.uid, updatedSlot).then((result) => {
+          if (!result.ok) {
+            setFirebaseSyncStatus((prev) => ({
+              ...prev,
+              state: result.permissionDenied ? 'permission-denied' : 'error',
+              blockedPath: result.permissionDenied ? result.path : prev.blockedPath,
+              message: result.errorMessage || 'Perubahan jadwal belum berhasil disinkronkan ke Firestore.',
+            }));
+          }
+        });
+      }
     },
-    []
+    [firebaseUser]
   );
 
   const handleSendClipToProduction = useCallback(

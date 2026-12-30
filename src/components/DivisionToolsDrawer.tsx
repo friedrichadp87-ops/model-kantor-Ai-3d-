@@ -21,7 +21,11 @@ import {
   type ShortsQueueItem,
 } from '../office/shortsFactory';
 import {
+  PUBLICATION_DAYS,
+  PUBLICATION_FLOORS,
   computeWorkspaceAnalytics,
+  getNextReadyPublicationQueueItem,
+  isSlotInsideSundayRest,
   validateChurchSourceInput,
   type ChurchShortClipIdea,
   type PublicationSlot,
@@ -39,7 +43,7 @@ interface DivisionToolsDrawerProps {
   onClose: () => void;
   onUpdateScheduleSlot: (
     slotId: string,
-    patch: Partial<Pick<PublicationSlot, 'channelId' | 'queueItemId'>>
+    patch: Partial<Pick<PublicationSlot, 'enabled' | 'timeWib' | 'queueItemId' | 'queueMode'>>
   ) => void;
   onSendClipToProduction: (payload: {
     channelId: ShortsChannelId;
@@ -91,6 +95,7 @@ export function DivisionToolsDrawer({
   const [clipLoading, setClipLoading] = useState(false);
   const [clipError, setClipError] = useState<string | null>(null);
   const [clips, setClips] = useState<ChurchShortClipIdea[]>([]);
+  const [scheduleFilter, setScheduleFilter] = useState<'all' | ShortsChannelId>('all');
 
   const sermonTitleId = useId();
   const transcriptId = useId();
@@ -406,69 +411,204 @@ export function DivisionToolsDrawer({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {schedule.map((slot) => {
-                const ch = getChannelById(slot.channelId);
-                const channelQueue = queue.filter((q) => q.channelId === slot.channelId);
+            <div className={`rounded-lg border px-3 py-2 text-[11px] ${
+              isDark ? 'border-slate-700 bg-slate-900/70 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-700'
+            }`}>
+              <strong>21 slot mingguan · 3 lantai × 7 hari.</strong> L1 Daily Faith ditandai sebagai prioritas harian.
+              Slot dan pilihan antrean disimpan per akun ke Firestore. Mode antrean otomatis mengutamakan konten
+              <strong> Siap Publikasi </strong> yang sudah lulus Guardian. Catatan: kalender ini menyimpan target dan pemilihan konten;
+              eksekusi upload otomatis pada jam slot masih memerlukan Worker uploader yang membaca jadwal dan memiliki akses ke file video final.
+            </div>
+
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter lantai kalender publikasi">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scheduleFilter === 'all'}
+                onClick={() => setScheduleFilter('all')}
+                className={`rounded-md border px-2.5 py-1.5 text-[11px] font-semibold ${
+                  scheduleFilter === 'all'
+                    ? 'border-blue-500 bg-blue-600 text-white'
+                    : isDark ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Semua Lantai
+              </button>
+              {PUBLICATION_FLOORS.map((floor) => (
+                <button
+                  key={floor.channelId}
+                  type="button"
+                  role="tab"
+                  aria-selected={scheduleFilter === floor.channelId}
+                  onClick={() => setScheduleFilter(floor.channelId)}
+                  className={`rounded-md border px-2.5 py-1.5 text-[11px] font-semibold ${
+                    scheduleFilter === floor.channelId
+                      ? 'border-blue-500 bg-blue-600 text-white'
+                      : isDark ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {floor.floorId} {floor.floorLabel}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              {PUBLICATION_DAYS.map((day) => {
+                const daySlots = schedule
+                  .filter((slot) => slot.day === day.key)
+                  .filter((slot) => scheduleFilter === 'all' || slot.channelId === scheduleFilter);
+                if (!daySlots.length) return null;
                 return (
-                  <div
-                    key={slot.id}
-                    className={`rounded-lg border p-2.5 ${
-                      slot.sundayRestProtected
-                        ? isDark
-                          ? 'border-amber-500/40 bg-amber-950/20'
-                          : 'border-amber-300 bg-amber-50/60'
-                        : cardBg
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold">{slot.dayLabel}</span>
-                      <span
-                        className="h-2.5 w-2.5 rounded-xs"
-                        style={{ backgroundColor: ch.accentHex }}
-                        aria-hidden="true"
-                      />
+                  <section key={day.key} className={`rounded-lg border p-2.5 ${
+                    isDark ? 'border-slate-800 bg-slate-950/35' : 'border-slate-200 bg-slate-50/60'
+                  }`}>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold">{day.label}</h3>
+                      <span className={`text-[10px] ${
+                        isDark ? 'text-slate-500' : 'text-slate-500'
+                      }`}>{daySlots.filter((slot) => slot.enabled).length} / {daySlots.length} aktif</span>
                     </div>
-                    <p className={`mt-0.5 font-mono text-[10px] ${mutedText}`}>{slot.timeWib}</p>
+                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+                      {daySlots.map((slot) => {
+                        const floor = PUBLICATION_FLOORS.find((item) => item.channelId === slot.channelId)!;
+                        const channel = getChannelById(slot.channelId);
+                        const channelQueue = queue.filter((item) => item.channelId === slot.channelId);
+                        const readyQueue = channelQueue.filter(
+                          (item) => item.stage === 'Siap Publikasi' && item.guardianStatus === 'LULUS'
+                        );
+                        const nextReadyItem = getNextReadyPublicationQueueItem(queue, slot.channelId);
+                        const restConflict = isSlotInsideSundayRest(slot);
+                        const queueSelectValue = slot.queueMode === 'auto-next'
+                          ? '__AUTO_NEXT__'
+                          : slot.queueItemId ?? '__MANUAL_EMPTY__';
+                        return (
+                          <article
+                            key={slot.id}
+                            className={`rounded-lg border p-2.5 ${
+                              restConflict
+                                ? isDark ? 'border-amber-500/60 bg-amber-950/25' : 'border-amber-300 bg-amber-50/70'
+                                : slot.enabled
+                                  ? cardBg
+                                  : isDark ? 'border-slate-800 bg-slate-950/55 opacity-70' : 'border-slate-200 bg-white opacity-75'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[11px] font-bold">{slot.floorId} · {floor.floorLabel}</span>
+                                  {slot.priorityDaily && (
+                                    <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-600">
+                                      Prioritas Harian
+                                    </span>
+                                  )}
+                                </div>
+                                <p className={`mt-0.5 text-[10px] ${
+                                  mutedText
+                                }`}>{channel.name}</p>
+                              </div>
+                              <label className="flex shrink-0 items-center gap-1.5 text-[10px] font-semibold">
+                                <input
+                                  type="checkbox"
+                                  checked={slot.enabled}
+                                  onChange={(event) => onUpdateScheduleSlot(slot.id, { enabled: event.target.checked })}
+                                  aria-label={`Aktifkan jadwal ${slot.floorId} hari ${slot.dayLabel}`}
+                                  className="h-3.5 w-3.5 accent-blue-600"
+                                />
+                                {slot.enabled ? 'Aktif' : 'Nonaktif'}
+                              </label>
+                            </div>
 
-                    <div className="mt-2 space-y-1.5">
-                      <select
-                        aria-label={`Channel jadwal ${slot.dayLabel}`}
-                        value={slot.channelId}
-                        onChange={(e) =>
-                          onUpdateScheduleSlot(slot.id, {
-                            channelId: e.target.value as ShortsChannelId,
-                            queueItemId: null,
-                          })
-                        }
-                        className={`w-full rounded border px-1.5 py-1 text-[11px] ${inputSurface}`}
-                      >
-                        {YOUTUBE_CHANNELS.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.shortLabel}
-                          </option>
-                        ))}
-                      </select>
+                            <div className="mt-2 grid grid-cols-[1fr_auto] items-center gap-2">
+                              <label className="min-w-0">
+                                <span className={`mb-1 block text-[10px] font-semibold ${
+                                  mutedText
+                                }`}>Jam tayang (WIB)</span>
+                                <input
+                                  type="time"
+                                  value={slot.timeWib}
+                                  onChange={(event) => onUpdateScheduleSlot(slot.id, { timeWib: event.target.value })}
+                                  aria-label={`Jam tayang ${slot.floorId} hari ${slot.dayLabel} WIB`}
+                                  className={`w-full rounded border px-2 py-1.5 font-mono text-xs ${
+                                    inputSurface
+                                  }`}
+                                />
+                              </label>
+                              <span className={`pt-5 font-mono text-[10px] ${
+                                mutedText
+                              }`}>WIB</span>
+                            </div>
 
-                      <select
-                        aria-label={`Konten jadwal ${slot.dayLabel}`}
-                        value={slot.queueItemId ?? ''}
-                        onChange={(e) =>
-                          onUpdateScheduleSlot(slot.id, {
-                            queueItemId: e.target.value || null,
-                          })
-                        }
-                        className={`w-full rounded border px-1.5 py-1 text-[11px] ${inputSurface}`}
-                      >
-                        <option value="">-- Belum ditetapkan --</option>
-                        {channelQueue.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.title} ({item.stage})
-                          </option>
-                        ))}
-                      </select>
+                            <label className="mt-2 block">
+                              <span className={`mb-1 block text-[10px] font-semibold ${
+                                mutedText
+                              }`}>Konten / antrean video</span>
+                              <select
+                                value={queueSelectValue}
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  if (value === '__AUTO_NEXT__') {
+                                    onUpdateScheduleSlot(slot.id, { queueMode: 'auto-next', queueItemId: null });
+                                  } else if (value === '__MANUAL_EMPTY__') {
+                                    onUpdateScheduleSlot(slot.id, { queueMode: 'manual', queueItemId: null });
+                                  } else {
+                                    onUpdateScheduleSlot(slot.id, { queueMode: 'manual', queueItemId: value });
+                                  }
+                                }}
+                                aria-label={`Pilih konten ${slot.floorId} hari ${slot.dayLabel}`}
+                                className={`w-full rounded border px-2 py-1.5 text-[10px] ${
+                                  inputSurface
+                                }`}
+                              >
+                                <option value="__AUTO_NEXT__">Otomatis ambil antrean siap tayang berikutnya</option>
+                                <option value="__MANUAL_EMPTY__">Pilih konten secara manual…</option>
+                                {channelQueue.map((item) => (
+                                  <option key={item.id} value={item.id}>
+                                    {item.title} · {item.stage}{item.guardianStatus === 'LULUS' ? ' · Guardian Lulus' : ''}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+
+                            {slot.queueMode === 'auto-next' && (
+                              <p className={`mt-1.5 text-[10px] ${
+                                readyQueue.length ? 'text-emerald-600' : mutedText
+                              }`}>
+                                {readyQueue.length
+                                  ? 'Berikutnya: ' + nextReadyItem?.title
+                                  : 'Belum ada konten siap tayang; slot tetap aktif dan menunggu konten lulus Guardian.'}
+                              </p>
+                            )}
+
+                            {restConflict && (
+                              <div className={`mt-2 rounded-md border p-2 ${
+                                isDark ? 'border-amber-500/40 bg-amber-950/45 text-amber-200' : 'border-amber-300 bg-amber-100/70 text-amber-900'
+                              }`}>
+                                <p className="text-[10px] font-semibold">
+                                  Peringatan: jam ini berada dalam Istirahat Minggu 06:00–15:00 WIB. Jadwal tidak dihapus atau dibatalkan otomatis.
+                                </p>
+                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => onUpdateScheduleSlot(slot.id, { timeWib: '05:00' })}
+                                    className="rounded border border-current/30 px-2 py-1 text-[10px] font-semibold"
+                                  >
+                                    Gunakan 05:00
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onUpdateScheduleSlot(slot.id, { timeWib: '15:00' })}
+                                    className="rounded border border-current/30 px-2 py-1 text-[10px] font-semibold"
+                                  >
+                                    Geser ke 15:00
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
                     </div>
-                  </div>
+                  </section>
                 );
               })}
             </div>
