@@ -69,7 +69,7 @@ jobs:
         env:
           NODE_ENV: production
           APP_URL: http://127.0.0.1:8787
-          FIREBASE_PROJECT_ID: kantor-ai-agent-creator
+          FIREBASE_PROJECT_ID: kantor-ai-3d-8ba51
         run: |
           set -euo pipefail
           npx wrangler dev --local --config wrangler.worker.jsonc --port 8787 > /tmp/kantor-worker.log 2>&1 &
@@ -109,7 +109,7 @@ jobs:
         env:
           NODE_ENV: production
           APP_URL: http://127.0.0.1:8788
-          FIREBASE_PROJECT_ID: kantor-ai-agent-creator
+          FIREBASE_PROJECT_ID: kantor-ai-3d-8ba51
         run: |
           set -euo pipefail
 
