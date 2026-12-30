@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import {
   decodeProviderSecretMap,
   encodeProviderSecretMap,
@@ -9,7 +10,7 @@ import {
   validateProviderSecretInput,
 } from './providerSecrets';
 
-test('all Gemini and ElevenLabs API key slots round-trip through Firestore map values', () => {
+test('all provider slots round-trip through Firestore map values', () => {
   const secrets = {
     GEMINI_API_KEY: 'AIza-global-test-key',
     GEMINI_API_KEY_DAILY_FAITH: 'AIza-daily-faith-test-key',
@@ -22,11 +23,10 @@ test('all Gemini and ElevenLabs API key slots round-trip through Firestore map v
   };
   const encoded = encodeProviderSecretMap(secrets);
   assert.deepEqual(decodeProviderSecretMap(encoded), secrets);
-  assert.equal(JSON.stringify(encoded).includes('GEMINI_API_KEY'), true);
   assert.equal(PROVIDER_SECRET_KEYS.length, 12);
 });
 
-test('status reports only whether each key is saved, never its value', () => {
+test('status reports configuration only and never exposes secret values', () => {
   const secret = 'AIza-private-test-key';
   const status = getProviderSecretStatus({ GEMINI_API_KEY: secret });
   assert.deepEqual(status.GEMINI_API_KEY, { configured: true, source: 'app' });
@@ -46,71 +46,82 @@ test('provider key inputs reject unknown slots, short keys, and non-text values'
   });
 });
 
-test('account key map is a plain Firestore map with only supported provider slots', () => {
-  const payload = encodeProviderSecretMap({
-    GEMINI_API_KEY: 'AIza-account-only-key',
-    ELEVENLABS_API_KEY: 'eleven-account-only-key',
-  });
-  assert.deepEqual(Object.keys(payload).sort(), ['ELEVENLABS_API_KEY', 'GEMINI_API_KEY']);
-  assert.equal(payload.GEMINI_API_KEY.stringValue, 'AIza-account-only-key');
-  assert.deepEqual(decodeProviderSecretMap(payload), {
-    GEMINI_API_KEY: 'AIza-account-only-key',
-    ELEVENLABS_API_KEY: 'eleven-account-only-key',
-  });
-});
-
-
-test('saveProviderSecrets writes keys to the authenticated account Firestore document', async () => {
+test('saveProviderSecrets migrates the legacy vault and writes separate floor documents using a service account', async () => {
   const originalFetch = globalThis.fetch;
-  const originalProjectId = process.env.FIREBASE_PROJECT_ID;
-  const calls: Array<{ url: string; method: string; authorization: string; body?: string }> = [];
-  process.env.FIREBASE_PROJECT_ID = 'kantor-ai-3d-8ba51';
+  const envKeys = ['FIREBASE_PROJECT_ID', 'KANTOR_OWNER_UID', 'FIREBASE_SERVICE_ACCOUNT_JSON'] as const;
+  const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const serviceAccount = {
+    type: 'service_account',
+    project_id: 'kantor-ai-3d-8ba51',
+    client_email: 'worker-test@kantor-ai-3d-8ba51.iam.gserviceaccount.com',
+    private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+  };
+  process.env.FIREBASE_PROJECT_ID = serviceAccount.project_id;
+  process.env.KANTOR_OWNER_UID = 'test-owner-uid';
+  process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify(serviceAccount);
+
+  const docs = new Map<string, any>();
+  const legacyKeys = {
+    GEMINI_API_KEY: 'AIza-legacy-global-key',
+    GEMINI_API_KEY_DAILY_FAITH: 'AIza-legacy-floor1-key',
+  };
+  docs.set('users/test-owner-uid/providerSecrets/apiKeys', {
+    fields: { apiKeys: { mapValue: { fields: encodeProviderSecretMap(legacyKeys) } } },
+  });
+  const calls: Array<{ path: string; method: string; authorization: string }> = [];
+
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
+    const url = new URL(String(input));
+    if (url.hostname === 'oauth2.googleapis.com') {
+      const form = new URLSearchParams(String(init?.body ?? ''));
+      assert.equal(form.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
+      assert.ok(form.get('assertion'));
+      return new Response(JSON.stringify({ access_token: 'test-worker-access-token', expires_in: 3600 }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    const path = url.pathname.split('/documents/')[1] ?? '';
     const method = String(init?.method ?? 'GET').toUpperCase();
-    const headers = new Headers(init?.headers);
-    calls.push({
-      url,
-      method,
-      authorization: headers.get('authorization') ?? '',
-      body: typeof init?.body === 'string' ? init.body : undefined,
-    });
-    if (method === 'GET') return new Response(null, { status: 404 });
-    if (method === 'PATCH') return new Response(JSON.stringify({ name: 'apiKeys' }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    const authorization = new Headers(init?.headers).get('authorization') ?? '';
+    calls.push({ path, method, authorization });
+    if (method === 'GET') {
+      const found = docs.get(path);
+      if (!found) return new Response(null, { status: 404 });
+      return new Response(JSON.stringify(found), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (method === 'PATCH') {
+      docs.set(path, JSON.parse(String(init?.body ?? '{}')));
+      return new Response(JSON.stringify({ name: path }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
     return new Response(null, { status: 405 });
   }) as typeof fetch;
 
   try {
-    const saved = await saveProviderSecrets(
-      'test-google-owner-uid',
-      'test-firebase-id-token',
-      {
-        GEMINI_API_KEY: 'AIza-account-test-key',
-        ELEVENLABS_API_KEY: 'eleven-account-test-key',
-      }
-    );
-
-    assert.deepEqual(saved, {
-      GEMINI_API_KEY: 'AIza-account-test-key',
-      ELEVENLABS_API_KEY: 'eleven-account-test-key',
+    const saved = await saveProviderSecrets('test-owner-uid', 'not-used-firebase-id-token', {
+      ELEVENLABS_API_KEY: 'eleven-floor2-test-key',
+      OPENAI_API_KEY_FACTS_MYSTERIES: 'sk-floor3-test-key',
     });
-    assert.equal(calls.length, 2);
-    assert.equal(calls[0].method, 'GET');
-    assert.equal(calls[1].method, 'PATCH');
-    assert.ok(calls.every((call) => call.authorization === 'Bearer test-firebase-id-token'));
-    assert.ok(calls.every((call) => call.url.includes('/users/test-google-owner-uid/providerSecrets/apiKeys')));
-    const patchBody = JSON.parse(calls[1].body ?? '{}') as {
-      fields?: { apiKeys?: { mapValue?: { fields?: Record<string, { stringValue?: string }> } } };
-    };
-    assert.equal(patchBody.fields?.apiKeys?.mapValue?.fields?.GEMINI_API_KEY?.stringValue, 'AIza-account-test-key');
-    assert.equal(patchBody.fields?.apiKeys?.mapValue?.fields?.ELEVENLABS_API_KEY?.stringValue, 'eleven-account-test-key');
+    assert.deepEqual(saved, {
+      ...legacyKeys,
+      ELEVENLABS_API_KEY: 'eleven-floor2-test-key',
+      OPENAI_API_KEY_FACTS_MYSTERIES: 'sk-floor3-test-key',
+    });
+    assert.ok(calls.every((call) => call.authorization === 'Bearer test-worker-access-token'));
+    for (const id of ['global', 'floor-1', 'floor-2', 'floor-3']) {
+      assert.ok(calls.some((call) => call.path === 'floorSecrets/' + id && call.method === 'PATCH'));
+    }
+    assert.ok(!calls.some((call) => call.path === 'users/test-owner-uid/providerSecrets/apiKeys' && call.method === 'PATCH'));
+    const floor1Doc = docs.get('floorSecrets/floor-1');
+    assert.equal(floor1Doc.fields.apiKeys.mapValue.fields.GEMINI_API_KEY_DAILY_FAITH.stringValue, 'AIza-legacy-floor1-key');
+    const floor3Doc = docs.get('floorSecrets/floor-3');
+    assert.equal(floor3Doc.fields.apiKeys.mapValue.fields.OPENAI_API_KEY_FACTS_MYSTERIES.stringValue, 'sk-floor3-test-key');
   } finally {
     globalThis.fetch = originalFetch;
-    if (originalProjectId === undefined) delete process.env.FIREBASE_PROJECT_ID;
-    else process.env.FIREBASE_PROJECT_ID = originalProjectId;
+    for (const key of envKeys) {
+      const oldValue = previousEnv[key];
+      if (oldValue === undefined) delete process.env[key];
+      else process.env[key] = oldValue;
+    }
   }
 });
-

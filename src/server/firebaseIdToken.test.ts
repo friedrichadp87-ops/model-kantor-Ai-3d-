@@ -12,16 +12,18 @@ test('Firebase ID token verifier rejects unsupported JWT algorithms before trust
   await assert.rejects(verifyFirebaseIdToken(token), /Unsupported Firebase ID token signature/);
 });
 
-test('verified Firebase accounts need no Netlify UID allowlist', () => {
-  const previousAllowed = process.env.FIREBASE_ALLOWED_UIDS;
+test('backend API allowlist accepts only the configured Owner UID', () => {
+  const previousOwner = process.env.KANTOR_OWNER_UID;
   try {
-    delete process.env.FIREBASE_ALLOWED_UIDS;
+    process.env.KANTOR_OWNER_UID = 'google-owner-uid';
     assert.equal(isAllowedFirebaseUid('google-owner-uid'), true);
-    assert.equal(isAllowedFirebaseUid('another-authenticated-user'), true);
+    assert.equal(isAllowedFirebaseUid('another-authenticated-user'), false);
     assert.equal(isAllowedFirebaseUid(''), false);
     assert.equal(isAllowedFirebaseUid('   '), false);
+    delete process.env.KANTOR_OWNER_UID;
+    assert.equal(isAllowedFirebaseUid('google-owner-uid'), false);
   } finally {
-    if (previousAllowed === undefined) delete process.env.FIREBASE_ALLOWED_UIDS;
-    else process.env.FIREBASE_ALLOWED_UIDS = previousAllowed;
+    if (previousOwner === undefined) delete process.env.KANTOR_OWNER_UID;
+    else process.env.KANTOR_OWNER_UID = previousOwner;
   }
 });

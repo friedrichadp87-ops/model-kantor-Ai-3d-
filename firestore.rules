@@ -7,14 +7,15 @@ service cloud.firestore {
     // AI CONTENT FACTORY & KANTOR AI 3D — OWNER WORKSPACE
     // Login provider: Firebase Authentication Google only.
     // All records are scoped below users/{uid}.
-    // OAuth tokens and service-account keys remain server-side. Provider API keys
-    // are stored only in each Google owner's private users/{uid}/providerSecrets doc.
+    // OAuth tokens and provider API keys are server-side only. API keys live under
+    // floorSecrets/{floorId} and are accessed by the Cloudflare Worker service account.
     // ------------------------------------------------------------
 
     function isGoogleOwner(uid) {
       return request.auth != null
         && request.auth.uid == uid
-        && request.auth.token.firebase.sign_in_provider == 'google.com';
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.kantorOwner == true;
     }
 
     function hasKeys(data, requiredKeys, allowedKeys) {
@@ -1460,21 +1461,20 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------
-    // PRIVATE PROVIDER API KEYS
-    // Owner-only Firestore map. Google sign-in owner may read/write own keys only.
+    // SERVER-ONLY PROVIDER SECRETS
+    // Provider API keys are migrated to floorSecrets/{floorId}. Firestore
+    // Admin/service-account access bypasses Rules; browser SDK access is denied.
+    // The legacy users/{uid}/providerSecrets/apiKeys document is also denied.
+    // Keep the separate YouTube OAuth config compatible with its existing API.
     // ------------------------------------------------------------
 
     match /users/{uid}/providerSecrets/{docId} {
-      allow read: if isGoogleOwner(uid)
-        && docId in ['apiKeys', 'youtubeOAuth'];
+      allow read, write: if isGoogleOwner(uid)
+        && docId == 'youtubeOAuth';
+    }
 
-      allow create, update: if isGoogleOwner(uid) && (
-        (docId == 'apiKeys' && validProviderSecretVault(request.resource.data)) ||
-        (docId == 'youtubeOAuth' && validYoutubeOAuthClientConfig(request.resource.data))
-      );
-
-      allow delete: if isGoogleOwner(uid)
-        && docId in ['apiKeys', 'youtubeOAuth'];
+    match /floorSecrets/{document=**} {
+      allow read, write: if false;
     }
 
     // ------------------------------------------------------------

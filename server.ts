@@ -480,8 +480,10 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
 
     try {
       const claims = await verifyToken(match[1].trim());
-      if (!isUidAllowed(claims.sub)) {
-        res.status(403).json({ error: 'Akun Firebase ini tidak diizinkan menggunakan API Kantor AI.' });
+      if (!isUidAllowed(claims.sub) || claims.firebase?.sign_in_provider !== 'google.com') {
+        res.status(403).json({
+          error: 'Akses API Kantor AI hanya tersedia untuk akun Google Owner yang dikonfigurasi.',
+        });
         return;
       }
 
@@ -1107,7 +1109,7 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
     }
     res.json({
       storageReady: true,
-      storage: 'account-firestore',
+      storage: 'worker-firestore',
       secrets: getProviderSecretStatus(currentProviderSecrets(), process.env),
     });
   });
@@ -1125,7 +1127,7 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
       res.json({
         ok: true,
         storageReady: true,
-        storage: 'account-firestore',
+        storage: 'worker-firestore',
         secrets: getProviderSecretStatus(updated, process.env),
       });
     } catch (error) {
@@ -1149,7 +1151,7 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
       res.json({
         ok: true,
         storageReady: true,
-        storage: 'account-firestore',
+        storage: 'worker-firestore',
         secrets: getProviderSecretStatus(updated),
       });
     } catch (error) {

@@ -24,7 +24,7 @@ type SecretStatus = Record<SecretKey, {
 
 interface StatusResponse {
   storageReady?: boolean;
-  storage?: 'account-firestore';
+  storage?: 'worker-firestore';
   secrets: SecretStatus;
   error?: string;
 }
@@ -142,7 +142,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
       if (!response.ok || !data.ok) throw new Error(data.error || 'Gagal menyimpan API key.');
       setValues({});
       setStatus(data);
-      setMessage('API key berhasil disimpan di Firestore privat akun Anda.');
+      setMessage('API key berhasil disimpan melalui Worker ke vault Firestore per lantai.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal menyimpan API key.');
     } finally {
@@ -163,7 +163,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
       const data = (await response.json()) as StatusResponse & { ok?: boolean };
       if (!response.ok || !data.ok) throw new Error(data.error || 'Gagal menghapus API key.');
       setStatus(data);
-      setMessage('API key berhasil dihapus dari akun Anda.');
+      setMessage('API key berhasil dihapus dari vault Worker.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal menghapus API key.');
     } finally {
@@ -179,21 +179,21 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
           <div className="min-w-0 flex-1">
             <h3 className="text-xs font-bold">API Provider Manager · Pusat Kunci API</h3>
             <p className={'mt-1 text-[11px] leading-relaxed ' + muted}>
-              Tempel kunci di sini untuk menyimpannya pada Firestore privat akun Google Anda, atau atur melalui Environment Variables Netlify. Status akan menunjukkan sumber kunci tanpa pernah menampilkan nilainya.
+              Tempel kunci di sini. Cloudflare Worker menyimpan nilai rahasia ke dokumen Firestore terpisah untuk setiap lantai; browser hanya menerima status konfigurasi.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px]">
                 {status?.storageReady
                   ? <CheckCircle2 className="h-3 w-3 text-emerald-500" />
                   : <AlertCircle className="h-3 w-3 text-amber-500" />}
-                {status?.storageReady ? 'Penyimpanan akun siap' : 'Memeriksa penyimpanan akun'}
+                {status?.storageReady ? 'Vault Worker siap' : 'Memeriksa vault Worker'}
               </span>
               <button type="button" onClick={() => void refreshStatus()} disabled={busy} className="inline-flex items-center gap-1 text-[10px] underline">
                 <RefreshCw className={'h-3 w-3 ' + (busy ? 'animate-spin' : '')} /> Periksa status
               </button>
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
-              API key dibatasi untuk akun Google yang sedang masuk. Nilai kunci tidak dikirim kembali ke tampilan setelah disimpan.
+              Hanya akun Owner yang diizinkan mengelola kunci melalui Worker. Browser tidak membaca kembali nilai kunci yang tersimpan.
             </p>
           </div>
         </div>
@@ -220,9 +220,9 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
                     <label htmlFor={'secret-' + field.key} className="text-[11px] font-semibold">{field.label}</label>
                     <span className="text-[10px]">
                       {itemStatus?.source === 'app'
-                        ? <span className="text-emerald-500">● Tersimpan di akun</span>
+                        ? <span className="text-emerald-500">● Tersimpan di Worker</span>
                         : itemStatus?.source === 'environment'
-                        ? <span className="text-sky-500">● Environment Netlify</span>
+                        ? <span className="text-sky-500">● Environment Worker</span>
                         : <span className={muted}>○ Belum diisi</span>}
                     </span>
                   </div>

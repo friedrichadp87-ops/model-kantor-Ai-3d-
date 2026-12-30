@@ -1,4 +1,5 @@
 import { createVerify } from 'node:crypto';
+import { getServerRuntimeEnv } from './runtimeConfig.ts';
 
 const FIREBASE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
@@ -94,7 +95,7 @@ export async function verifyFirebaseIdToken(token: string): Promise<FirebaseToke
     throw new Error('Unsupported Firebase ID token signature.');
   }
 
-  const projectId = (process.env.FIREBASE_PROJECT_ID || 'kantor-ai-3d-8ba51').trim();
+  const projectId = (getServerRuntimeEnv('FIREBASE_PROJECT_ID') || 'kantor-ai-3d-8ba51').trim();
   const expectedIssuer = `https://securetoken.google.com/${projectId}`;
   const now = Math.floor(Date.now() / 1000);
 
@@ -128,11 +129,10 @@ export async function verifyFirebaseIdToken(token: string): Promise<FirebaseToke
 }
 
 /**
- * Firebase ID-token signature and claims are verified before this check.
- * Provider credentials are scoped to users/{uid} and Firestore Rules permit
- * only that signed-in Google owner to read or write the account's own vault.
- * No Netlify FIREBASE_ALLOWED_UIDS allowlist is required.
+ * Backend allowlist for the single configured Owner. This value must be set as
+ * the Cloudflare Worker secret KANTOR_OWNER_UID; a Google UID alone is not enough.
  */
 export function isAllowedFirebaseUid(uid: string): boolean {
-  return typeof uid === 'string' && uid.trim().length > 0 && uid.length <= 128;
+  const ownerUid = getServerRuntimeEnv('KANTOR_OWNER_UID').trim();
+  return Boolean(ownerUid && typeof uid === 'string' && uid.length > 0 && uid.length <= 128 && uid === ownerUid);
 }
