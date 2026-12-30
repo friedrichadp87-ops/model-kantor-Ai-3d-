@@ -14,6 +14,8 @@ assert.equal(config.d1_databases?.[0]?.binding, 'DB');
 assert.equal(config.d1_databases?.[0]?.database_name, 'kantor-ai-3d-prod');
 assert.equal(config.d1_databases?.[0]?.database_id, '055000c0-dfa4-47d5-8928-f7bd64c6b1c0');
 assert.equal(config.d1_databases?.[0]?.migrations_dir, './migrations');
+assert.ok(packageJson.scripts['db:migrate:remote']?.includes('migrations apply DB --remote'));
+assert.ok(packageJson.scripts.deploy?.startsWith('npm run db:migrate:remote && npm run deploy:cloudflare:worker'));
 
 assert.equal(config.r2_buckets?.[0]?.binding, 'R2_BUCKET');
 assert.equal(config.r2_buckets?.[0]?.bucket_name, 'kantor-ai-3d-assets');
