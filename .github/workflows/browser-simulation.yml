@@ -3,8 +3,19 @@ name: Kantor AI 3D Browser Simulation
 on:
   push:
     branches:
+      - main
       - test/browser-simulation-*
   workflow_dispatch:
+    inputs:
+      deployed_base_url:
+        description: "Alamat situs yang ingin diuji (opsional; kosong berarti hanya menguji build lokal)"
+        required: false
+        type: string
+        default: ""
+
+
+env:
+  DEPLOYED_BASE_URL: ${{ github.event.inputs.deployed_base_url || vars.KANTOR_AI_DEPLOYED_URL || '' }}
 
 permissions:
   contents: read
@@ -50,14 +61,18 @@ jobs:
           PW_REPORT_DIR: artifacts/source/playwright-report
         run: npx playwright test --config=tests/e2e/playwright.config.mjs
 
-      - name: Simulate browser usage against the deployed Netlify app
+      - name: Simulate browser usage against the deployed app
         id: deployed_e2e
-        if: always() && steps.build.outcome == 'success'
+        if: always() && steps.build.outcome == 'success' && env.DEPLOYED_BASE_URL != ''
         env:
-          BASE_URL: https://officecontent.netlify.app
+          BASE_URL: ${{ env.DEPLOYED_BASE_URL }}
           PW_OUTPUT_DIR: artifacts/deployed/test-results
           PW_REPORT_DIR: artifacts/deployed/playwright-report
         run: npx playwright test --config=tests/e2e/playwright.config.mjs
+
+      - name: Explain skipped deployed browser simulation
+        if: always() && steps.build.outcome == 'success' && env.DEPLOYED_BASE_URL == ''
+        run: echo "::notice::Set repository variable KANTOR_AI_DEPLOYED_URL or workflow_dispatch input deployed_base_url to enable deployed-site browser checks."
 
       - name: Upload browser evidence
         if: always()
