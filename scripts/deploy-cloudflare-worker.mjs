@@ -2,6 +2,12 @@ import { spawnSync } from 'node:child_process';
 
 const isWorkersBuild = process.env.WORKERS_CI === '1';
 const branch = process.env.WORKERS_CI_BRANCH?.trim() ?? '';
+const commitSha = process.env.WORKERS_CI_COMMIT_SHA?.trim() ?? '';
+const buildUuid = process.env.WORKERS_CI_BUILD_UUID?.trim() ?? '';
+
+console.log('[Deploy] Source branch: ' + (branch || '(not provided)'));
+console.log('[Deploy] Source commit: ' + (commitSha || '(not provided)'));
+console.log('[Deploy] Build UUID: ' + (buildUuid || '(not provided)'));
 
 if (isWorkersBuild && !branch) {
   console.error(
