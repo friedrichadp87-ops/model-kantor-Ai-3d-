@@ -10,7 +10,9 @@ if (isWorkersBuild && !branch) {
   process.exit(1);
 }
 
-const shouldApplyRemoteMigrations = !isWorkersBuild || branch === 'main';
+const shouldApplyRemoteMigrations = isWorkersBuild
+  ? branch === 'main'
+  : process.env.APPLY_REMOTE_D1_MIGRATIONS === 'true';
 const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 function runNpm(args) {
@@ -35,7 +37,9 @@ if (shouldApplyRemoteMigrations) {
   runNpm(['run', 'db:migrate:remote']);
 } else {
   console.log(
-    'Preview deploy for branch "' + branch + '": skipping remote D1 migrations to protect production data.'
+    isWorkersBuild
+      ? 'Preview deploy for branch "' + branch + '": skipping remote D1 migrations to protect production data.'
+      : 'Local/non-Workers-Build deploy: skipping remote D1 migrations. Set APPLY_REMOTE_D1_MIGRATIONS=true to opt in.'
   );
 }
 
