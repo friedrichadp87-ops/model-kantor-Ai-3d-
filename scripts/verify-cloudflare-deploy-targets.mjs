@@ -32,5 +32,6 @@ assert.ok(workerConfig.assets?.run_worker_first?.includes('/api/*'));
 assert.equal(workerConfig.vars?.FIREBASE_PROJECT_ID, 'kantor-ai-3d-8ba51');
 assert.equal('d1_databases' in workerConfig, false, 'Application data must remain in Firebase Firestore, not D1.');
 assert.equal('queues' in workerConfig, false, 'Cloud jobs Queue is disabled; the app uses Firebase and the local SQLite Worker.');
+assert.equal('r2_buckets' in workerConfig, false, 'Binary media storage is not configured on Cloudflare R2.');
 
 console.log('Cloudflare deployment verified: Worker/Pages hosting only; application data and auth use Firebase.');
