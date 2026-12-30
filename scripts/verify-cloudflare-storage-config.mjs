@@ -19,6 +19,7 @@ assert.equal(config.d1_databases?.[0]?.migrations_dir, './migrations');
 assert.ok(packageJson.scripts['db:migrate:remote']?.includes('migrations apply DB --remote'));
 assert.equal(packageJson.scripts.deploy, 'node scripts/deploy-cloudflare-worker.mjs');
 assert.ok(deployScript.includes("branch === 'main'"));
+assert.ok(deployScript.includes("process.env.APPLY_REMOTE_D1_MIGRATIONS === 'true'"));
 assert.ok(deployScript.includes("['run', 'db:migrate:remote']"));
 
 assert.equal(config.r2_buckets?.[0]?.binding, 'R2_BUCKET');
