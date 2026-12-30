@@ -33,9 +33,9 @@ Di Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to 
 | Root directory | `/` |
 | Node.js compatibility | Compatibility date dari `wrangler.jsonc` |
 
-Repository menyertakan `wrangler.jsonc` dengan `pages_build_output_dir: ./dist` dan Service Binding bernama `KANTOR_API` yang terhubung ke Worker `kantor-ai-3d-worker`. Pages Function di `functions/api/[[path]].ts` meneruskan semua permintaan `/api/*` ke Worker tersebut.
+Repository menyertakan `wrangler.jsonc` dengan `pages_build_output_dir: ./dist` dan Service Binding bernama `KANTOR_API` yang terhubung ke Worker `kantor-ai-3d`. Pages Function di `functions/api/[[path]].ts` meneruskan semua permintaan `/api/*` ke Worker tersebut.
 
-**Urutan deployment wajib:** deploy Cloudflare Worker terlebih dahulu, kemudian deploy Cloudflare Pages. Service Binding produksi diatur melalui `wrangler.jsonc` atau Cloudflare Dashboard → Pages project → Settings → Bindings → Add → Service binding; Variable name `KANTOR_API`, Service `kantor-ai-3d-worker`. Setelah menambahkan/mengubah binding di Dashboard, deploy ulang Pages.
+**Urutan deployment wajib:** deploy Cloudflare Worker terlebih dahulu, kemudian deploy Cloudflare Pages. Service Binding produksi diatur melalui `wrangler.jsonc` atau Cloudflare Dashboard → Pages project → Settings → Bindings → Add → Service binding; Variable name `KANTOR_API`, Service `kantor-ai-3d`. Setelah menambahkan/mengubah binding di Dashboard, deploy ulang Pages.
 
 Untuk pengujian lokal, jalankan pada dua terminal:
 
@@ -140,7 +140,7 @@ Kemudian verifikasi `GET /api/health` pada URL Netlify, Pages, dan Workers. Tes 
 
 Cloudflare Workers Builds dan Cloudflare Pages adalah dua jalur deployment yang berbeda. Log yang menampilkan `Executing user build command` dan `Executing user deploy command` berasal dari Workers Builds. Pengaturan build/deploy command tersimpan di Cloudflare Dashboard (Settings → Build), bukan di `wrangler.jsonc`.
 
-Untuk project **Cloudflare Worker** (misalnya target `kantor-ai-3d-worker`), isi pengaturan Workers Builds seperti ini:
+Untuk project **Cloudflare Worker** (misalnya target `kantor-ai-3d`), isi pengaturan Workers Builds seperti ini:
 
 | Pengaturan Workers Builds | Nilai yang benar |
 |---|---|
@@ -205,7 +205,7 @@ Semua rute selain health check memerlukan Firebase ID Token yang valid dan sesi 
 - `POST /api/cloud-storage/v1/pc/jobs/{jobId}/complete` atau `/fail`
 - `POST|GET /api/cloud-storage/v1/pc/status`
 
-R2 tidak diikat dalam `wrangler.worker.jsonc` karena akun ini belum dapat membuat bucket. Karena itu endpoint aset sengaja mengembalikan HTTP 503 dengan pesan yang jelas; route ini tidak akan membuat deploy Worker gagal. Tabel metadata `cloud_assets` tetap disiapkan untuk tahap berikutnya, tetapi file media tidak diunggah ke D1. Jangan menganggap migrasi dokumen sebagai migrasi file.
+R2 tidak diikat dalam `wrangler.worker.jsonc` karena akun ini belum dapat membuat bucket. Pastikan juga binding R2 lama bernama `R2_BUCKET` di Worker Cloudflare → Settings → Bindings sudah dihapus; binding lama yang tersimpan di Dashboard masih dapat muncul sebagai `(inherited)` ketika deploy. Karena itu endpoint aset sengaja mengembalikan HTTP 503 dengan pesan yang jelas; route ini tidak akan membuat deploy Worker gagal. Tabel metadata `cloud_assets` tetap disiapkan untuk tahap berikutnya, tetapi file media tidak diunggah ke D1. Jangan menganggap migrasi dokumen sebagai migrasi file.
 
 ### Data yang sengaja belum dipindahkan
 
