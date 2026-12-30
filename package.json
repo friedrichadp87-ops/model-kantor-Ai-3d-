@@ -14,16 +14,11 @@
     "dev:cloudflare:pages": "wrangler pages dev dist --service KANTOR_API=kantor-ai-3d",
     "deploy:cloudflare:pages": "wrangler pages deploy dist",
     "dev:cloudflare:worker": "wrangler dev --config wrangler.worker.jsonc",
-    "deploy:cloudflare:worker": "node scripts/deploy-cloudflare-worker.mjs",
+    "deploy:cloudflare:worker": "wrangler deploy --config wrangler.worker.jsonc",
     "validate:cloudflare:worker": "wrangler deploy --dry-run --config wrangler.worker.jsonc",
     "postinstall": "node scripts/patch-iconv-lite-cloudflare.mjs",
-    "deploy": "node scripts/deploy-cloudflare-worker.mjs",
-    "verify:cloudflare:targets": "node scripts/verify-cloudflare-deploy-targets.mjs",
-    "db:migrate:local": "wrangler d1 migrations apply DB --local --config wrangler.worker.jsonc",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote --config wrangler.worker.jsonc",
-    "db:migrations:list": "wrangler d1 migrations list DB --config wrangler.worker.jsonc",
-    "verify:cloudflare:storage": "node scripts/verify-cloudflare-storage-config.mjs",
-    "deploy:cloudflare:worker:raw": "wrangler deploy --config wrangler.worker.jsonc"
+    "deploy": "npm run deploy:cloudflare:worker",
+    "verify:cloudflare:targets": "node scripts/verify-cloudflare-deploy-targets.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
