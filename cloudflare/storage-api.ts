@@ -595,8 +595,34 @@ export async function handleCloudStorageRequest(request: Request, env: CloudStor
   const url = new URL(request.url);
   if (url.pathname === API_PREFIX + '/health' && request.method === 'GET') {
     try {
-      await env.DB.prepare('SELECT 1 AS ready').first();
-      return json({ ok: true, service: 'kantor-ai-cloud-storage', database: 'ready', storageMode: 'foundation' });
+      const result = await env.DB.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('cloud_documents', 'cloud_assets', 'cloud_jobs', 'cloud_job_events', 'cloud_migration_runs', 'cloud_worker_status')"
+      ).all<{ name: string }>();
+      const readyTables = new Set((result.results ?? []).map((row) => row.name));
+      const requiredTables = [
+        'cloud_documents',
+        'cloud_assets',
+        'cloud_jobs',
+        'cloud_job_events',
+        'cloud_migration_runs',
+        'cloud_worker_status'
+      ];
+      const missingTables = requiredTables.filter((table) => !readyTables.has(table));
+      if (missingTables.length > 0) {
+        return json({
+          ok: false,
+          service: 'kantor-ai-cloud-storage',
+          database: 'schema_pending',
+          missingTables
+        }, 503);
+      }
+      return json({
+        ok: true,
+        service: 'kantor-ai-cloud-storage',
+        database: 'ready',
+        schemaVersion: 1,
+        storageMode: 'foundation'
+      });
     } catch {
       return errorResponse('Cloud storage database is not initialized. Apply D1 migrations first.', 503);
     }
