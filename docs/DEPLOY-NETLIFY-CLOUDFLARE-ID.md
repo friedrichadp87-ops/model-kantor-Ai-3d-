@@ -226,11 +226,11 @@ Setelah Worker Cloudflare aktif dan D1 migration diterapkan, buka **Pengaturan â
 
 ### D1 migration otomatis saat deploy Worker
 
-Perintah `npm run deploy` menjalankan `npm run db:migrate:remote` terlebih dahulu, kemudian `wrangler deploy`. Perintah migration memakai binding `DB`, bukan nama database literal, sehingga tetap mengikuti resource yang ditetapkan di `wrangler.worker.jsonc`. Wrangler hanya menerapkan migration yang belum tercatat; setelah berhasil, ia mengambil backup D1 sebelum meneruskan deployment. <https://developers.cloudflare.com/workers/platform/deploy-buttons/>
+Perintah `npm run deploy` memakai `scripts/deploy-cloudflare-worker.mjs`. Pada Workers Builds, migrasi remote D1 dijalankan hanya ketika `WORKERS_CI=1` dan `WORKERS_CI_BRANCH=main`; branch Preview melewati migrasi remote agar tidak mengubah schema database produksi. Jika nama branch tidak tersedia di lingkungan Workers Builds, deploy berhenti (fail closed). Di luar Workers Builds, migrasi remote hanya dijalankan ketika `APPLY_REMOTE_D1_MIGRATIONS=true` ditetapkan secara eksplisit. Setelah itu script menjalankan `wrangler deploy`. Perintah migration memakai binding `DB`, bukan nama database literal, dan Wrangler hanya menerapkan migration yang belum tercatat. Referensi: <https://developers.cloudflare.com/workers/ci-cd/builds/> dan <https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/>.
 
 Di Cloudflare Workers Builds, pertahankan:
 
 - Build command: `npm run build`
 - Deploy command: `npm run deploy`
 
-Jadi schema D1 tahap ini diterapkan otomatis saat deploy Worker produksi. Perintah `npm run db:migrate:local` hanya untuk uji lokal. Jangan jalankan `db:migrate:remote` pada Preview environment yang diarahkan ke database produksi kecuali memang disengaja.
+Jadi schema D1 tahap ini diterapkan otomatis pada deploy Worker produksi dari branch `main`. Preview tidak menerapkan perubahan ke D1 produksi. Perintah `npm run db:migrate:local` hanya untuk uji lokal.
