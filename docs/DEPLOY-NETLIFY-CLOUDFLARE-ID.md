@@ -217,3 +217,9 @@ Setelah binding dan D1 schema siap, tahap berikutnya adalah membangun migrator d
 ### Catatan kuota dan billing
 
 Binding konfigurasi tidak mengaktifkan billing atau mengubah paket akun. R2 harus benar-benar aktif dan bucket tersedia di akun Cloudflare. Jika Cloudflare Dashboard masih meminta aktivasi billing, deployment yang mengikat bucket R2 dapat gagal sampai bucket dapat diakses. D1 dan Queue juga tetap tunduk pada kuota paket akun.
+
+### Panel migrasi dari aplikasi
+
+Setelah Worker Cloudflare aktif dan D1 migration diterapkan, buka **Pengaturan → Cloudflare Storage** saat login dengan Google. Panel memeriksa endpoint storage, lalu menyediakan aksi **Mulai Salin Data Non-Rahasia**. Aksi ini menyalin dokumen Firestore per UID ke D1; tidak melakukan cutover, tidak menghapus Firestore, dan tidak menyalin API Key Vault atau kredensial OAuth YouTube. Jika migrasi terputus, sesi D1 ditandai failed agar dapat dibedakan dari migrasi selesai.
+
+**Jangan menjalankan aksi migrasi sebelum endpoint `/api/cloud-storage/v1/health` menampilkan database `ready`.** Salinan harus dibandingkan dengan jumlah dokumen sumber sebelum jalur baca/tulis aplikasi dialihkan.
