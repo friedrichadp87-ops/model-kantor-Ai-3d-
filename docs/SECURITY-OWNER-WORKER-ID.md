@@ -16,7 +16,7 @@ Di Cloudflare Dashboard, buka Workers & Pages → kantor-ai-3d → Settings → 
 1. KANTOR_OWNER_UID: UID akun Google pemilik dari Firebase Console → Authentication → Users.
 2. FIREBASE_SERVICE_ACCOUNT_JSON: seluruh isi JSON Service Account dari project kantor-ai-3d-8ba51.
 
-Pastikan Service Account berasal dari project yang sama dan memiliki IAM role Cloud Datastore User (roles/datastore.user) agar dapat membaca dan menulis dokumen Firestore. Jangan commit JSON Service Account atau API key apa pun ke GitHub.
+Pastikan Service Account berasal dari project yang sama dan memiliki IAM role Cloud Datastore User (roles/datastore.user) agar dapat membaca dan menulis dokumen Firestore. Jangan commit JSON Service Account atau API key apa pun ke GitHub. Untuk skrip bootstrap custom claim, akun Service Account juga harus memiliki izin Firebase Authentication Admin (misalnya role Firebase Authentication Admin / roles/firebaseauth.admin).
 
 ## Aktivasi custom claim Owner
 

@@ -31,6 +31,7 @@ test('Netlify Function handler executes Express /api/providers/status for a veri
       iat: 1,
       iss: 'https://securetoken.google.com/kantor-ai-3d-8ba51',
       sub: 'test-owner',
+      firebase: { sign_in_provider: 'google.com' },
     }),
     isUidAllowed: (uid) => uid === 'test-owner',
   });

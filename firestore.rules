@@ -1469,8 +1469,13 @@ service cloud.firestore {
     // ------------------------------------------------------------
 
     match /users/{uid}/providerSecrets/{docId} {
-      allow read, write: if isGoogleOwner(uid)
-        && docId == 'youtubeOAuth';
+      allow read: if isGoogleOwner(uid) && docId == 'youtubeOAuth';
+
+      allow create, update: if isGoogleOwner(uid)
+        && docId == 'youtubeOAuth'
+        && validYoutubeOAuthClientConfig(request.resource.data);
+
+      allow delete: if isGoogleOwner(uid) && docId == 'youtubeOAuth';
     }
 
     match /floorSecrets/{document=**} {
