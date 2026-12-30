@@ -18,7 +18,7 @@ export const SETUP_GUIDE_STEPS: readonly SetupGuideStep[] = [
     summary: 'Buat kunci API gratis atau berbayar yang terhubung ke project Google Cloud / Firebase Anda.',
     bullets: [
       'Buka halaman Google AI Studio API Keys (aistudio.google.com/apikey) lalu login menggunakan akun Google Anda.',
-      'Klik tombol "Create API key", lalu pilih project Google Cloud yang terhubung dengan Firebase Anda (misal: kantor-ai-agent-creator).',
+      'Klik tombol "Create API key", lalu pilih project Google Cloud yang terhubung dengan Firebase Anda (misal: kantor-ai-3d-8ba51).',
       'Salin kunci API yang tampil (diawali huruf AIza...) dan simpan di tempat aman — jangan dibagikan ke publik atau dimasukkan ke kode browser.',
     ],
   },
