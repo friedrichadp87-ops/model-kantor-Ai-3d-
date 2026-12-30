@@ -301,7 +301,7 @@ export function WorkspaceSidebar({
           title={
             firebaseUser
               ? `Akun Firebase: ${firebaseUser.displayName || firebaseUser.email}`
-              : 'Masuk Firebase Authentication (kantor-ai-agent-creator)'
+              : 'Masuk Firebase Authentication (kantor-ai-3d-8ba51)'
           }
           className={`flex w-full items-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 ${
             collapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-2.5 py-2 text-left'
@@ -337,7 +337,7 @@ export function WorkspaceSidebar({
               <p className="flex items-center gap-1 truncate text-[10px] text-slate-400">
                 <Cloud className="h-2.5 w-2.5 shrink-0 text-amber-400/90" aria-hidden="true" />
                 <span className="truncate">
-                  {firebaseUser ? firebaseUser.email || 'Tersinkronisasi' : 'kantor-ai-agent-creator'}
+                  {firebaseUser ? firebaseUser.email || 'Tersinkronisasi' : 'kantor-ai-3d-8ba51'}
                 </span>
               </p>
             </div>
