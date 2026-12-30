@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Cloud,
   Cpu,
+  Database,
   Download,
   Loader2,
   LogIn,
