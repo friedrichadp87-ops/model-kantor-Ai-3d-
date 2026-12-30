@@ -1,0 +1,84 @@
+name: Kantor AI 3D Browser Simulation
+
+on:
+  push:
+    branches:
+      - main
+      - test/browser-simulation-*
+  workflow_dispatch:
+    inputs:
+      deployed_base_url:
+        description: "Alamat situs yang ingin diuji (opsional; kosong berarti hanya menguji build lokal)"
+        required: false
+        type: string
+        default: ""
+
+
+env:
+  DEPLOYED_BASE_URL: ${{ github.event.inputs.deployed_base_url || vars.KANTOR_AI_DEPLOYED_URL || '' }}
+
+permissions:
+  contents: read
+
+jobs:
+  browser-simulation:
+    name: Build, test, and simulate real browser usage
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run existing unit tests
+        run: npm test
+
+      - name: Type-check application
+        run: npm run lint
+
+      - name: Build production application
+        id: build
+        run: npm run build
+
+      - name: Install Playwright without changing project manifests
+        run: npm install --no-save --package-lock=false --no-audit --no-fund @playwright/test
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Simulate browser usage against the current source build
+        id: local_e2e
+        env:
+          PW_OUTPUT_DIR: artifacts/source/test-results
+          PW_REPORT_DIR: artifacts/source/playwright-report
+        run: npx playwright test --config=tests/e2e/playwright.config.mjs
+
+      - name: Simulate browser usage against the deployed app
+        id: deployed_e2e
+        if: always() && steps.build.outcome == 'success' && env.DEPLOYED_BASE_URL != ''
+        env:
+          BASE_URL: ${{ env.DEPLOYED_BASE_URL }}
+          PW_OUTPUT_DIR: artifacts/deployed/test-results
+          PW_REPORT_DIR: artifacts/deployed/playwright-report
+        run: npx playwright test --config=tests/e2e/playwright.config.mjs
+
+      - name: Explain skipped deployed browser simulation
+        if: always() && steps.build.outcome == 'success' && env.DEPLOYED_BASE_URL == ''
+        run: echo "::notice::Set repository variable KANTOR_AI_DEPLOYED_URL or workflow_dispatch input deployed_base_url to enable deployed-site browser checks."
+
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kantor-ai-3d-browser-evidence
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
