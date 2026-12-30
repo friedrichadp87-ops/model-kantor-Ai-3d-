@@ -22,6 +22,7 @@ import {
   subscribeShortsQueue,
   subscribeWorkHistory,
   subscribeMasterBible,
+  subscribeOrchestratorEmployeeStatuses,
   appendWorkHistoryToFirestore,
   subscribeWorkspaceSettings,
   syncAgentTaskToFirestore,
@@ -33,6 +34,7 @@ import {
   type FirestoreSyncStatus,
 } from './firebase/client';
 import type { FirebaseAuthUserSummary, WorkHistoryRecord } from './firebase/officeSync';
+import type { OrchestratorEmployeePresence } from './firebase/client';
 import {
   appendActivityLog,
   createInitialActivityLog,
@@ -127,6 +129,23 @@ function createInitialFloorTasksMap(): Record<string, TaskEntry[]> {
   return map;
 }
 
+
+const ORCHESTRATOR_ROLE_TO_AGENT_ID: Record<string, AgentId> = {
+  ceo: 'ceo',
+  trend_researcher: 'trend-researcher',
+  bible_researcher: 'bible-researcher',
+  scriptwriter: 'scriptwriter',
+  theological_guardian: 'theological-guardian',
+  pastoral_checker: 'pastoral-checker',
+  storyboard_artist: 'storyboard-artist',
+  visual_curator: 'visual-curator',
+  video_composer: 'video-composer',
+  voice_artist: 'voice-artist',
+  video_editor: 'video-editor',
+  seo_publisher: 'seo-publisher',
+  community_prayer: 'community-prayer',
+};
+
 export default function App() {
   const viewportRef = useRef<OfficeViewportHandle | null>(null);
   const activeShortsRunRef = useRef<string | null>(null);
@@ -203,6 +222,8 @@ export default function App() {
       return createDefaultChannelTemplates();
     }
   });
+  const [orchestratorEmployeePresence, setOrchestratorEmployeePresence] = useState<OrchestratorEmployeePresence[]>([]);
+  const orchestratorVisualTasksRef = useRef<Record<string, string>>({});
   const [tasksByFloorAgent, setTasksByFloorAgent] = useState<Record<string, TaskEntry[]>>(
     createInitialFloorTasksMap
   );
@@ -256,6 +277,8 @@ export default function App() {
         );
       } else {
         setWorkHistory([]);
+        setOrchestratorEmployeePresence([]);
+        orchestratorVisualTasksRef.current = {};
         clearApiMasterBibleCache();
         setFirebaseSyncStatus((prev) => ({
           ...prev,
@@ -379,6 +402,12 @@ export default function App() {
 
     const unsubHistory = subscribeWorkHistory(uid, setWorkHistory, handleSubError);
 
+    const unsubOrchestratorPresence = subscribeOrchestratorEmployeeStatuses(
+      uid,
+      setOrchestratorEmployeePresence,
+      handleSubError
+    );
+
     const unsubQueue = subscribeShortsQueue(
       uid,
       (items) => {
@@ -488,10 +517,50 @@ export default function App() {
       bibleSyncActive = false;
       unsubSettings();
       unsubQueue();
+      unsubOrchestratorPresence();
       unsubHistory();
       unsubscribeMasterBible?.();
     };
   }, [firebaseUser]);
+
+  // Mirror the currently working Queue employee into the matching 3D character.
+  // The task id is stable per job/step, so Firestore snapshot retries cannot duplicate it.
+  useEffect(() => {
+    const desired: Record<string, { floorId: FloorId; agentId: AgentId; taskId: string; prompt: string }> = {};
+    for (const presence of orchestratorEmployeePresence) {
+      const floorId = presence.floorId;
+      const agentId = ORCHESTRATOR_ROLE_TO_AGENT_ID[presence.role];
+      if ((floorId !== 1 && floorId !== 2 && floorId !== 3) || !agentId || presence.status !== 'working') {
+        continue;
+      }
+      const key = makeFloorAgentKey(floorId, agentId);
+      desired[key] = {
+        floorId,
+        agentId,
+        taskId: presence.jobId + '_step' + presence.currentStep,
+        prompt: 'Job ' + presence.jobId + ' · ' + (presence.note || presence.role),
+      };
+    }
+
+    const previous = orchestratorVisualTasksRef.current;
+    for (const [key, taskId] of Object.entries(previous)) {
+      const next = desired[key];
+      if (next && next.taskId === taskId) continue;
+      const [floorText, agentId] = key.split(':');
+      const floorId = Number(floorText.replace('f', '')) as FloorId;
+      if (floorId === 1 || floorId === 2 || floorId === 3) {
+        viewportRef.current?.finishAgentTask(floorId, agentId as AgentId, taskId, true);
+      }
+    }
+
+    for (const [key, task] of Object.entries(desired)) {
+      if (previous[key] === task.taskId) continue;
+      viewportRef.current?.startAgentTask(task.floorId, task.agentId, task.taskId, task.prompt);
+    }
+    orchestratorVisualTasksRef.current = Object.fromEntries(
+      Object.entries(desired).map(([key, task]) => [key, task.taskId])
+    );
+  }, [orchestratorEmployeePresence]);
 
   const handleSyncFirebaseNow = useCallback(async () => {
     if (!firebaseUser) return;
