@@ -5,6 +5,9 @@ const config = JSON.parse(readFileSync('wrangler.worker.jsonc', 'utf8'));
 const schema = readFileSync('migrations/0001_cloud_storage.sql', 'utf8');
 const storageApi = readFileSync('cloudflare/storage-api.ts', 'utf8');
 const worker = readFileSync('cloudflare/worker.ts', 'utf8');
+const migrationClient = readFileSync('src/firebase/cloudflareMigration.ts', 'utf8');
+const migrationPanel = readFileSync('src/components/CloudflareMigrationPanel.tsx', 'utf8');
+const settingsDrawer = readFileSync('src/components/ProviderSettingsDrawer.tsx', 'utf8');
 
 assert.equal(config.name, 'kantor-ai-3d-worker');
 assert.equal(config.d1_databases?.[0]?.binding, 'DB');
@@ -50,6 +53,15 @@ assert.ok(worker.includes('consumeCloudJobs'));
 // dedicated encrypted migration path is implemented.
 assert.ok(!storageApi.includes("'providerSecrets'"));
 assert.ok(!storageApi.includes("'youtubeConnections'"));
+assert.ok(migrationClient.includes('user.getIdToken(true)'));
+assert.ok(migrationClient.includes("'profiles', ...COLLECTIONS"));
+assert.ok(migrationClient.includes("'/migrations/' + runId + '/fail'"));
+assert.ok(!migrationClient.includes("'providerSecrets'"));
+assert.ok(!migrationClient.includes("'youtubeConnections'"));
+assert.ok(!migrationClient.includes('deleteDoc('));
+assert.ok(migrationPanel.includes('migrateFirestoreToCloudflare'));
+assert.ok(migrationPanel.includes('Firestore lama tidak akan dihapus'));
+assert.ok(settingsDrawer.includes("id: 'cloudflare', label: 'Cloudflare Storage'"));
 
 console.log(
   'Cloudflare storage configuration verified: D1 binding/schema, private R2 bucket, Queue producer/consumer/DLQ, Firebase Google auth, and owner-scoped APIs.'
