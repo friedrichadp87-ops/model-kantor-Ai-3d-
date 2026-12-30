@@ -136,7 +136,7 @@ npm run validate:cloudflare:worker
 
 Kemudian verifikasi `GET /api/health` pada URL Netlify, Pages, dan Workers. Tes ini memeriksa adapter/API dasar; OAuth Google, provider AI, Firestore Rules, TTS, serta rendering media native perlu diuji terpisah dengan konfigurasi deployment masing-masing.
 
-## 2A. Penting: perintah deploy Cloudflare Workers Builds
+## 8. Perintah deploy Cloudflare Workers Builds
 
 Cloudflare Workers Builds dan Cloudflare Pages adalah dua jalur deployment yang berbeda. Log yang menampilkan `Executing user build command` dan `Executing user deploy command` berasal dari Workers Builds. Pengaturan build/deploy command tersimpan di Cloudflare Dashboard (Settings → Build), bukan di `wrangler.jsonc`.
 
