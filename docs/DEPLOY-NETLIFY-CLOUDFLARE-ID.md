@@ -162,3 +162,58 @@ Ringkasnya:
 Jika log masih menunjukkan `npx wrangler deploy`, ubah field **Deploy command** di Cloudflare Dashboard menjadi `npm run deploy`, simpan, lalu retry build. Perubahan command Dashboard ini tidak dapat dilakukan melalui commit GitHub.
 
 Workflow `Kantor AI 3D Cloudflare Runtime Checks` juga memvalidasi bahwa skrip Worker menunjuk ke `wrangler.worker.jsonc` dan skrip Pages memakai `wrangler pages deploy`, sehingga kedua target tidak tertukar lagi.
+
+## 9. Cloudflare Storage Foundation (D1, R2, Queues)
+
+Cloudflare Worker memakai binding yang sudah disiapkan untuk resource akun:
+
+| Binding | Resource |
+|---|---|
+| `DB` | D1 `kantor-ai-3d-prod` |
+| `R2_BUCKET` | Bucket privat `kantor-ai-3d-assets` |
+| `JOBS_QUEUE` | Queue `kantor-ai-3d-jobs` |
+| Dead Letter Queue | `kantor-ai-3d-jobs-dlq` |
+
+Skema D1 berada di `migrations/0001_cloud_storage.sql`. Jalankan migrasi lokal untuk uji, atau migrasi remote satu kali setelah memastikan nama/ID resource sesuai akun:
+
+```bash
+npm ci
+npm run db:migrate:local
+npm run verify:cloudflare:storage
+```
+
+Untuk menerapkan skema ke D1 produksi (hanya setelah meninjau migration SQL):
+
+```bash
+npm run db:migrate:remote
+```
+
+Perintah remote mengubah skema D1 yang ditunjuk oleh ID database di `wrangler.worker.jsonc`; jalankan satu kali dan pastikan hasilnya sukses sebelum mengaktifkan integrasi aplikasi.
+
+### API Storage yang disiapkan
+
+Semua rute selain health check memerlukan Firebase ID Token yang valid dan sesi Google Sign-In. UID token dipakai sebagai partition key sehingga satu akun tidak dapat membaca atau mengubah data akun lain.
+
+- `GET /api/cloud-storage/v1/documents/{collection}`
+- `GET|PUT|DELETE /api/cloud-storage/v1/documents/{collection}/{documentId}`
+- `POST /api/cloud-storage/v1/migrations`
+- `POST /api/cloud-storage/v1/migrations/{runId}/batch`
+- `GET /api/cloud-storage/v1/migrations/{runId}`
+- `POST /api/cloud-storage/v1/migrations/{runId}/complete`
+- `POST /api/cloud-storage/v1/assets`, `GET|DELETE /api/cloud-storage/v1/assets/{assetId}`
+- `POST /api/cloud-storage/v1/jobs`
+- `POST /api/cloud-storage/v1/pc/jobs/next`
+- `POST /api/cloud-storage/v1/pc/jobs/{jobId}/complete` atau `/fail`
+- `POST|GET /api/cloud-storage/v1/pc/status`
+
+File R2 disimpan privat di bawah prefix UID pemilik dan metadata file disimpan di D1. Jangan mengaktifkan public bucket untuk aset privat pengguna.
+
+### Data yang sengaja belum dipindahkan
+
+Ini adalah tahap fondasi, bukan pemutusan Firestore. Client React dan dashboard AI Content Factory masih memakai Firestore untuk sebagian jalur baca/tulis. Collection rahasia `providerSecrets` dan kredensial OAuth YouTube juga dikecualikan dari API migrasi umum sampai enkripsi sisi aplikasi dan migrasi rahasia khusus selesai. Jangan hapus, kosongkan, atau menonaktifkan Firestore Rules/data lama.
+
+Setelah binding dan D1 schema siap, tahap berikutnya adalah membangun migrator dari Firebase Auth aktif, membandingkan jumlah dokumen per koleksi, memigrasikan data non-rahasia dan file, lalu mengalihkan jalur baca/tulis satu per satu. Login Google Firebase dan SQLite Windows Worker tetap digunakan. PC Worker mengambil pekerjaan cloud hanya saat online; pekerjaan lokal yang sedang berjalan tetap tersimpan di SQLite untuk mode offline.
+
+### Catatan kuota dan billing
+
+Binding konfigurasi tidak mengaktifkan billing atau mengubah paket akun. R2 harus benar-benar aktif dan bucket tersedia di akun Cloudflare. Jika Cloudflare Dashboard masih meminta aktivasi billing, deployment yang mengikat bucket R2 dapat gagal sampai bucket dapat diakses. D1 dan Queue juga tetap tunduk pada kuota paket akun.
