@@ -1,0 +1,69 @@
+name: Kantor AI 3D Browser Simulation
+
+on:
+  push:
+    branches:
+      - test/browser-simulation-*
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-simulation:
+    name: Build, test, and simulate real browser usage
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run existing unit tests
+        run: npm test
+
+      - name: Type-check application
+        run: npm run lint
+
+      - name: Build production application
+        id: build
+        run: npm run build
+
+      - name: Install Playwright without changing project manifests
+        run: npm install --no-save --package-lock=false --no-audit --no-fund @playwright/test
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Simulate browser usage against the current source build
+        id: local_e2e
+        env:
+          PW_OUTPUT_DIR: artifacts/source/test-results
+          PW_REPORT_DIR: artifacts/source/playwright-report
+        run: npx playwright test --config=tests/e2e/playwright.config.mjs
+
+      - name: Simulate browser usage against the deployed Netlify app
+        id: deployed_e2e
+        if: always() && steps.build.outcome == 'success'
+        env:
+          BASE_URL: https://officecontent.netlify.app
+          PW_OUTPUT_DIR: artifacts/deployed/test-results
+          PW_REPORT_DIR: artifacts/deployed/playwright-report
+        run: npx playwright test --config=tests/e2e/playwright.config.mjs
+
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kantor-ai-3d-browser-evidence
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
