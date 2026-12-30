@@ -162,7 +162,7 @@ export async function testFirestoreConnection(): Promise<{
     await getDocFromServer(doc(db, 'test', 'connection'));
     return {
       connection: 'connected',
-      detail: 'Tersambung langsung ke Cloud Firestore (kantor-ai-agent-creator).',
+      detail: 'Tersambung langsung ke Cloud Firestore (kantor-ai-3d-8ba51).',
     };
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
