@@ -84,7 +84,7 @@ jobs:
           grep -q '<div id="root"></div>' /tmp/kantor-worker-index.html
           echo "Cloudflare Worker static assets + /api/health smoke test passed."
 
-      - name: Smoke test Cloudflare Pages Functions runtime
+      - name: Smoke test Cloudflare Pages frontend and Worker Service Binding
         shell: bash
         env:
           NODE_ENV: production
@@ -92,25 +92,47 @@ jobs:
           FIREBASE_PROJECT_ID: kantor-ai-agent-creator
         run: |
           set -euo pipefail
-          npx wrangler pages dev dist --port 8788 > /tmp/kantor-pages.log 2>&1 &
-          SERVER_PID=$!
+
+          # The Pages Function forwards /api/* through a private Service Binding.
+          # Start the API Worker first, then connect Pages dev to that Worker.
+          npx wrangler dev --local --config wrangler.worker.jsonc --port 8787 > /tmp/kantor-pages-api-worker.log 2>&1 &
+          WORKER_PID=$!
+          PAGES_PID=""
           cleanup() {
-            kill "$SERVER_PID" 2>/dev/null || true
+            if [ -n "$PAGES_PID" ]; then kill "$PAGES_PID" 2>/dev/null || true; fi
+            kill "$WORKER_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
 
+          WORKER_STATUS=""
           for attempt in $(seq 1 12); do
-            STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-pages-health.json -w '%{http_code}' http://127.0.0.1:8788/api/health || true)
-            if [ "$STATUS" = "200" ]; then break; fi
+            WORKER_STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-pages-worker-health.json -w '%{http_code}' http://127.0.0.1:8787/api/health || true)
+            if [ "$WORKER_STATUS" = "200" ]; then break; fi
+            sleep 2
+          done
+          if [ "$WORKER_STATUS" != "200" ]; then
+            cat /tmp/kantor-pages-api-worker.log
+            cat /tmp/kantor-pages-worker-health.json || true
+            exit 1
+          fi
+
+          npx wrangler pages dev dist --port 8788 --service KANTOR_API=kantor-ai-3d-worker > /tmp/kantor-pages.log 2>&1 &
+          PAGES_PID=$!
+
+          PAGES_STATUS=""
+          for attempt in $(seq 1 12); do
+            PAGES_STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-pages-health.json -w '%{http_code}' http://127.0.0.1:8788/api/health || true)
+            if [ "$PAGES_STATUS" = "200" ]; then break; fi
             sleep 2
           done
 
-          if [ "$STATUS" != "200" ]; then
+          if [ "$PAGES_STATUS" != "200" ]; then
             cat /tmp/kantor-pages.log
+            cat /tmp/kantor-pages-api-worker.log
             cat /tmp/kantor-pages-health.json || true
             exit 1
           fi
           grep -q '"ok":true' /tmp/kantor-pages-health.json
           curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8788/ -o /tmp/kantor-pages-index.html
           grep -q '<div id="root"></div>' /tmp/kantor-pages-index.html
-          echo "Cloudflare Pages static assets + Pages Functions /api/health smoke test passed."
+          echo "Cloudflare Pages static assets + private Worker API Service Binding smoke test passed."
