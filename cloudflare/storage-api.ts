@@ -2,7 +2,7 @@ import { verifyFirebaseIdToken } from '../src/server/firebaseIdToken';
 
 export interface CloudStorageEnv {
   DB: D1Database;
-  R2_BUCKET: R2Bucket;
+  R2_BUCKET?: R2Bucket;
   JOBS_QUEUE: QueueBinding;
   FIREBASE_PROJECT_ID?: string;
 }
@@ -394,6 +394,9 @@ async function handleAssetRoute(
   ownerUid: string,
   segments: string[]
 ): Promise<Response> {
+  if (!env.R2_BUCKET) {
+    return errorResponse('Penyimpanan file Cloudflare belum aktif. Bucket R2 tidak dikonfigurasi pada akun ini; fitur unggah/unduh aset Cloudflare dinonaktifkan. D1 dan Queue tetap tersedia.', 503);
+  }
   if (segments.length === 0 && request.method === 'POST') {
     const contentLength = Number(request.headers.get('content-length') ?? 0);
     if (!Number.isFinite(contentLength) || contentLength < 1 || contentLength > MAX_ASSET_BYTES || !request.body) {
@@ -635,7 +638,8 @@ export async function handleCloudStorageRequest(request: Request, env: CloudStor
         service: 'kantor-ai-cloud-storage',
         database: 'ready',
         schemaVersion: 1,
-        storageMode: 'foundation'
+        storageMode: 'd1-queue-no-r2',
+        objectStorage: env.R2_BUCKET ? 'r2_enabled' : 'not_configured'
       });
     } catch {
       return errorResponse('Cloud storage database is not initialized. Apply D1 migrations first.', 503);
