@@ -9,8 +9,8 @@ const workerConfig = readJson('wrangler.worker.jsonc');
 
 assert.equal(
   packageJson.scripts.deploy,
-  'npm run deploy:cloudflare:worker',
-  'The generic deploy script must target the dedicated Worker config.'
+  'npm run db:migrate:remote && npm run deploy:cloudflare:worker',
+  'The generic deploy script must apply remote D1 migrations before deploying the dedicated Worker config.'
 );
 
 assert.ok(
