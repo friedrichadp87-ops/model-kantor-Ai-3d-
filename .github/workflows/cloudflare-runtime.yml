@@ -3,7 +3,11 @@ name: Kantor AI 3D Cloudflare Runtime Checks
 on:
   push:
     branches:
+      - main
       - feature/dual-deploy-netlify-cloudflare
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 concurrency:
@@ -41,6 +45,8 @@ jobs:
           node --input-type=module -e \
             "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('node_modules/iconv-lite/package.json','utf8')); if (p.version !== '0.7.0' || p.browser) { console.error(p); process.exit(1); } console.log('iconv-lite 0.7.0 Cloudflare stream patch verified.');"
 
+      - name: Verify Cloudflare Pages and Workers deployment targets
+        run: npm run verify:cloudflare:targets
       - name: Run unit tests
         run: npm test
 
