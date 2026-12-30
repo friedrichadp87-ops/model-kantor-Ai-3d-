@@ -54,13 +54,13 @@ import {
 } from './officeSync';
 
 export const firebaseConfig = {
-  apiKey: 'AIzaSyDhfi45DsuEskEHi8k69YNeWvJELvJen3Q',
-  authDomain: 'kantor-ai-agent-creator.firebaseapp.com',
-  projectId: 'kantor-ai-agent-creator',
-  storageBucket: 'kantor-ai-agent-creator.firebasestorage.app',
-  messagingSenderId: '435807483056',
-  appId: '1:435807483056:web:6a1242c32de797ff107775',
-  measurementId: 'G-XSH5N1KF8G',
+  apiKey: 'AIzaSyDarYuL1bXnKXP9W6AKZn6_g4kVCAH8C_w',
+  authDomain: 'kantor-ai-3d-8ba51.firebaseapp.com',
+  projectId: 'kantor-ai-3d-8ba51',
+  storageBucket: 'kantor-ai-3d-8ba51.firebasestorage.app',
+  messagingSenderId: '236544438399',
+  appId: '1:236544438399:web:ec0112a6645f3ba463cf4a',
+  measurementId: 'G-6NKD42WDE1',
 } as const;
 
 export const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
