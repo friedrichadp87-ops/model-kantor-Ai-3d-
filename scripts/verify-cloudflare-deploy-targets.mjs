@@ -6,12 +6,18 @@ const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const packageJson = readJson('package.json');
 const pagesConfig = readJson('wrangler.jsonc');
 const workerConfig = readJson('wrangler.worker.jsonc');
+const deployScript = readFileSync('scripts/deploy-cloudflare-worker.mjs', 'utf8');
 
 assert.equal(
   packageJson.scripts.deploy,
-  'npm run db:migrate:remote && npm run deploy:cloudflare:worker',
-  'The generic deploy script must apply remote D1 migrations before deploying the dedicated Worker config.'
+  'node scripts/deploy-cloudflare-worker.mjs',
+  'The generic deploy script must use the production-safe deploy runner.'
 );
+
+assert.ok(deployScript.includes("process.env.WORKERS_CI === '1'"));
+assert.ok(deployScript.includes("branch === 'main'"));
+assert.ok(deployScript.includes("['run', 'db:migrate:remote']"));
+assert.ok(deployScript.includes("['run', 'deploy:cloudflare:worker']"));
 
 assert.ok(
   (packageJson.scripts['deploy:cloudflare:worker'] ?? '').includes(
