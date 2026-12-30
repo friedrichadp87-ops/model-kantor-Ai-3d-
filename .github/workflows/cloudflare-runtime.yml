@@ -92,7 +92,7 @@ jobs:
           FIREBASE_PROJECT_ID: kantor-ai-agent-creator
         run: |
           set -euo pipefail
-          npx wrangler pages dev dist --config wrangler.jsonc --port 8788 > /tmp/kantor-pages.log 2>&1 &
+          npx wrangler pages dev dist --port 8788 > /tmp/kantor-pages.log 2>&1 &
           SERVER_PID=$!
           cleanup() {
             kill "$SERVER_PID" 2>/dev/null || true
