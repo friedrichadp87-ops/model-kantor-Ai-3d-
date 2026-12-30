@@ -884,6 +884,68 @@ async function handleStop(request, env, uid) {
   }
 }
 
+async function resumeOwnedJob(env, job, eventName) {
+  const floorId = Number(job.floorId);
+  const currentStep = Number(job.currentStep || 1);
+  if (!FLOOR_IDS.includes(floorId) || currentStep < 1 || currentStep > 12) return null;
+
+  let step = currentStep;
+  let humanApprovedEmployee = null;
+  if (job.status === "NEEDS_HUMAN_REVIEW") {
+    if (currentStep !== 5 && currentStep !== 6) return null;
+    humanApprovedEmployee = employeeAt(floorId, currentStep);
+    step = currentStep + 1;
+  }
+
+  const nextEmployee = employeeAt(floorId, step);
+  if (!nextEmployee) return null;
+  const patch = {
+    aborted: false,
+    status: "RUNNING",
+    currentStep: step,
+    activeEmployee: {
+      employeeId: nextEmployee.employeeId,
+      name: nextEmployee.name,
+      role: nextEmployee.role,
+      step
+    }
+  };
+
+  if (humanApprovedEmployee) {
+    patch.completedSteps = [
+      ...(Array.isArray(job.completedSteps) ? job.completedSteps : []),
+      { ...completion(humanApprovedEmployee, job.revisionCount), humanApproved: true, approvedAt: nowIso() }
+    ];
+    patch.outputs = {
+      ...(job.outputs || {}),
+      ["step" + currentStep]: {
+        ...(job.outputs?.["step" + currentStep] || {}),
+        status: "APPROVED_BY_OWNER",
+        humanApproved: true,
+        approvedAt: nowIso()
+      },
+      humanReview: {
+        status: "APPROVED_BY_OWNER",
+        approvedStep: currentStep,
+        employeeName: humanApprovedEmployee.name,
+        approvedAt: nowIso(),
+        note: "Pemilik secara eksplisit menyetujui hasil tinjauan dan melanjutkan estafet."
+      }
+    };
+  }
+
+  await updateJob(
+    env, job, patch, eventName,
+    humanApprovedEmployee
+      ? "Pemilik menyetujui tinjauan manusia pada Step " + currentStep + " dan melanjutkan ke Step " + step + "."
+      : "Pemilik melanjutkan job pada tahap " + step + ".",
+    humanApprovedEmployee
+  );
+  await markPresence(env, job, nextEmployee, "queued", "Menunggu tahap " + step + ".");
+  await enqueue(env, { jobId: job.jobId, floorId, step, revisionCount: Number(job.revisionCount || 0) }, 0);
+  return { step, humanApprovedEmployee };
+}
+
 async function handleResume(request, env, uid) {
   const body = await request.json().catch(() => ({}));
   try {
@@ -898,22 +960,9 @@ async function handleResume(request, env, uid) {
     if (["PUBLISHED", "COMPLETED", "FAILED"].includes(job.status)) {
       return responseJson({ error: "Job sudah selesai atau gagal." }, 409);
     }
-    const step = Number(job.currentStep || 1);
-    if (!FLOOR_IDS.includes(Number(job.floorId)) || step < 1 || step > 12) {
-      return responseJson({ error: "Tahap job tidak dapat dilanjutkan." }, 409);
-    }
-    await updateJob(env, job, {
-      aborted: false,
-      status: "RUNNING",
-      activeEmployee: employeeAt(job.floorId, step)
-    }, "OWNER_RESUME", "Pemilik melanjutkan job pada tahap " + step + ".", null);
-    await enqueue(env, {
-      jobId: job.jobId,
-      floorId: job.floorId,
-      step,
-      revisionCount: Number(job.revisionCount || 0)
-    }, 0);
-    return responseJson({ ok: true, jobId: job.jobId, currentStep: step });
+    const plan = await resumeOwnedJob(env, job, "OWNER_RESUME");
+    if (!plan) return responseJson({ error: "Tahap job tidak dapat dilanjutkan. Tinjauan manusia hanya dapat disetujui pada Step 5 atau 6." }, 409);
+    return responseJson({ ok: true, jobId: job.jobId, currentStep: plan.step, humanReviewApproved: Boolean(plan.humanApprovedEmployee) });
   } catch (error) {
     return responseJson({ error: safeError(error) }, 503);
   }
@@ -1036,19 +1085,12 @@ async function handleTelegramWebhook(request, env) {
         } else if (["PUBLISHED", "COMPLETED", "FAILED"].includes(job.status)) {
           await sendTelegram(env, "Job sudah selesai atau gagal dan tidak dapat dilanjutkan.");
         } else {
-          const step = Number(job.currentStep || 1);
-          await updateJob(env, job, {
-            aborted: false,
-            status: "RUNNING",
-            activeEmployee: employeeAt(job.floorId, step)
-          }, "TELEGRAM_RESUME", "Dilanjutkan melalui Telegram.", null);
-          await enqueue(env, {
-            jobId: job.jobId,
-            floorId: job.floorId,
-            step,
-            revisionCount: Number(job.revisionCount || 0)
-          }, 0);
-          await sendTelegram(env, "▶️ Job dilanjutkan.\n" + summary(job));
+          const plan = await resumeOwnedJob(env, job, "TELEGRAM_RESUME");
+          if (!plan) {
+            await sendTelegram(env, "Tahap job tidak dapat dilanjutkan. Untuk job tinjauan manusia, /resume menyetujui hasil Step 5 atau 6 setelah pemeriksaan pemilik.");
+          } else {
+            await sendTelegram(env, (plan.humanApprovedEmployee ? "Tinjauan manusia disetujui; " : "Job dilanjutkan; ") + "Step " + plan.step + "\n" + summary(job));
+          }
         }
       } else {
         await sendTelegram(env, [

@@ -259,10 +259,10 @@ export function AutonomousOrchestratorPanel({
                   <button
                     type="button"
                     onClick={() => void resume(activeJob.jobId)}
-                    disabled={busy || activeJob.status === 'NEEDS_HUMAN_REVIEW'}
+                    disabled={busy}
                     className={'rounded-md border px-2 py-1 text-[10px] ' + secondaryButton}
                   >
-                    Lanjutkan
+                    {activeJob.status === 'NEEDS_HUMAN_REVIEW' ? 'Setujui & lanjutkan' : 'Lanjutkan'}
                   </button>
                 )}
                 <button

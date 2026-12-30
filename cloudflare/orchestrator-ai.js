@@ -31,17 +31,22 @@ export function resolveOrchestratorKeys(env, stored, floorId) {
   };
 }
 
-function strictJsonEnvelope(raw) {
+export function strictJsonEnvelope(raw) {
   let source = String(raw || "").trim();
-  source = source.replace(/^\u0060\u0060\u0060(?:json)?\s*/i, "").replace(/\s*\u0060\u0060\u0060$/, "");
-  const first = source.indexOf("{");
-  const last = source.lastIndexOf("}");
-  if (first >= 0 && last > first) source = source.slice(first, last + 1);
+  const fenced = /^\u0060\u0060\u0060(?:json)?\s*([\s\S]*?)\s*\u0060\u0060\u0060$/i.exec(source);
+  if (fenced) source = fenced[1].trim();
   let parsed;
   try {
     parsed = JSON.parse(source);
   } catch {
-    throw new Error("Provider tidak mengembalikan JSON valid.");
+    throw new Error("Provider harus mengembalikan satu dokumen JSON valid tanpa teks tambahan.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Envelope agen harus berupa object JSON.");
+  }
+  const keys = Object.keys(parsed).sort();
+  if (keys.length !== 3 || keys[0] !== "handoffNote" || keys[1] !== "output" || keys[2] !== "status") {
+    throw new Error("Envelope agen hanya boleh memiliki status, output, dan handoffNote.");
   }
   if (!["APPROVED", "REVISION_NEEDED", "WAITING_EXTERNAL"].includes(parsed.status)) {
     throw new Error("status output agen tidak sesuai kontrak.");
@@ -52,11 +57,7 @@ function strictJsonEnvelope(raw) {
   if (typeof parsed.handoffNote !== "string") {
     throw new Error("handoffNote wajib berupa string.");
   }
-  return {
-    status: parsed.status,
-    output: parsed.output,
-    handoffNote: parsed.handoffNote.slice(0, 1400)
-  };
+  return { status: parsed.status, output: parsed.output, handoffNote: parsed.handoffNote.slice(0, 1400) };
 }
 
 function buildPrompts(job, employee, floor, outputHistory) {
