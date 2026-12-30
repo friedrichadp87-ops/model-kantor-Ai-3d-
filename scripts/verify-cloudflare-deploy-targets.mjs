@@ -16,6 +16,7 @@ assert.equal(
 
 assert.ok(deployScript.includes("process.env.WORKERS_CI === '1'"));
 assert.ok(deployScript.includes("branch === 'main'"));
+assert.ok(deployScript.includes("process.env.APPLY_REMOTE_D1_MIGRATIONS === 'true'"));
 assert.ok(deployScript.includes("['run', 'db:migrate:remote']"));
 assert.ok(deployScript.includes("['run', 'deploy:cloudflare:worker']"));
 
