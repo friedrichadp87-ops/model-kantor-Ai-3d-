@@ -290,14 +290,14 @@ async function handleMigrationRoute(
   ownerUid: string,
   segments: string[]
 ): Promise<Response> {
-  if (segments.length === 1 && request.method === 'POST') {
+  if (segments.length === 0 && request.method === 'POST') {
     const body = await readJson(request, 32 * 1024);
     if (!body) return errorResponse('Payload migrasi tidak valid.', 400);
     return createMigrationRun(env, ownerUid, body);
   }
-  const runId = segments[1] ?? '';
+  const runId = segments[0] ?? '';
   if (!isSafeId(runId)) return errorResponse('ID migrasi tidak valid.', 400);
-  if (segments.length === 2 && request.method === 'GET') {
+  if (segments.length === 1 && request.method === 'GET') {
     const run = await env.DB.prepare(
       'SELECT run_id, source, status, collections_json, counts_json, error_message, started_at, completed_at FROM cloud_migration_runs WHERE run_id = ? AND owner_uid = ? LIMIT 1'
     ).bind(runId, ownerUid).first<Record<string, unknown>>();
@@ -314,12 +314,12 @@ async function handleMigrationRoute(
       completedAt: run.completed_at
     });
   }
-  if (segments.length === 3 && segments[2] === 'batch' && request.method === 'POST') {
+  if (segments.length === 2 && segments[1] === 'batch' && request.method === 'POST') {
     const body = await readJson(request, 48 * 1024 * 1024);
     if (!body) return errorResponse('Payload batch migrasi tidak valid atau terlalu besar.', 413);
     return writeMigrationBatch(env, ownerUid, runId, body);
   }
-  if (segments.length === 3 && segments[2] === 'complete' && request.method === 'POST') {
+  if (segments.length === 2 && segments[1] === 'complete' && request.method === 'POST') {
     const run = await env.DB.prepare(
       'SELECT status, counts_json FROM cloud_migration_runs WHERE run_id = ? AND owner_uid = ? LIMIT 1'
     ).bind(runId, ownerUid).first<{ status: string; counts_json: string }>();
@@ -340,19 +340,19 @@ async function handleDocumentsRoute(
   ownerUid: string,
   segments: string[]
 ): Promise<Response> {
-  const collectionName = segments[1] ?? '';
+  const collectionName = segments[0] ?? '';
   if (!isAllowedCollection(collectionName)) return errorResponse('Koleksi belum diizinkan untuk penyimpanan Cloudflare.', 400);
-  if (segments.length === 2 && request.method === 'GET') {
+  if (segments.length === 1 && request.method === 'GET') {
     const limitValue = Number(new URL(request.url).searchParams.get('limit') ?? 500);
     const limit = Number.isFinite(limitValue) ? Math.max(1, Math.min(500, Math.floor(limitValue))) : 500;
     return listDocuments(env, ownerUid, collectionName, limit);
   }
-  const documentId = segments[2] ?? '';
+  const documentId = segments[1] ?? '';
   if (!isSafeId(documentId)) return errorResponse('ID dokumen tidak valid.', 400);
-  if (segments.length === 3 && request.method === 'GET') {
+  if (segments.length === 2 && request.method === 'GET') {
     return getDocument(env, ownerUid, collectionName, documentId);
   }
-  if (segments.length === 3 && (request.method === 'PUT' || request.method === 'POST')) {
+  if (segments.length === 2 && (request.method === 'PUT' || request.method === 'POST')) {
     const body = await readJson(request);
     if (!body || !body.data || typeof body.data !== 'object' || Array.isArray(body.data)) {
       return errorResponse('Payload dokumen harus berisi objek data.', 400);
@@ -365,7 +365,7 @@ async function handleDocumentsRoute(
       return errorResponse(error instanceof Error ? error.message : 'Gagal menyimpan dokumen.', 413);
     }
   }
-  if (segments.length === 3 && request.method === 'DELETE') {
+  if (segments.length === 2 && request.method === 'DELETE') {
     await env.DB.prepare(
       'DELETE FROM cloud_documents WHERE owner_uid = ? AND collection_name = ? AND document_id = ?'
     ).bind(ownerUid, collectionName, documentId).run();
@@ -380,7 +380,7 @@ async function handleAssetRoute(
   ownerUid: string,
   segments: string[]
 ): Promise<Response> {
-  if (segments.length === 1 && request.method === 'POST') {
+  if (segments.length === 0 && request.method === 'POST') {
     const contentLength = Number(request.headers.get('content-length') ?? 0);
     if (!Number.isFinite(contentLength) || contentLength < 1 || contentLength > MAX_ASSET_BYTES || !request.body) {
       return errorResponse('File kosong atau ukuran file melebihi batas 90 MiB.', 413);
