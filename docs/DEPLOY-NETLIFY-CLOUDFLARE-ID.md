@@ -150,7 +150,7 @@ Untuk project **Cloudflare Worker** (misalnya target `kantor-ai-3d`), isi pengat
 | Deploy command | `npm run deploy` |
 | Preview command (bila Preview aktif) | `npx wrangler preview --config wrangler.worker.jsonc` |
 
-`npm run deploy` menjalankan `scripts/deploy-cloudflare-worker.mjs`, lalu menjalankan `wrangler deploy --config wrangler.worker.jsonc`. Pada deploy Workers Builds dari branch `main`, script juga menerapkan migration D1 remote yang belum diterapkan sebelum deploy Worker. Ini penting karena konfigurasi root `wrangler.jsonc` sengaja disediakan untuk **Cloudflare Pages** dan tidak memiliki entrypoint Worker. Jangan gunakan `npx wrangler deploy` tanpa `--config` pada project Worker ini.
+`npm run deploy` memanggil `npm run deploy:cloudflare:worker`, yang menjalankan `wrangler deploy --config wrangler.worker.jsonc`. Worker hanya meng-host asset frontend dan meneruskan API aplikasi yang memakai Firebase; tidak ada migrasi D1 saat deploy. Konfigurasi root `wrangler.jsonc` disediakan untuk **Cloudflare Pages** dan tidak memiliki entrypoint Worker. Jangan gunakan `npx wrangler deploy` tanpa `--config` pada project Worker ini.
 
 Untuk project **Cloudflare Pages**, jangan sambungkan Pages sebagai Workers Builds Worker. Gunakan pengaturan Cloudflare Pages → Builds & deployments dengan build command `npm run build` dan output directory `dist`. Jika Pages memang dideploy melalui Wrangler/Direct Upload, perintahnya adalah `npm run deploy:cloudflare:pages` (setara dengan `wrangler pages deploy dist`).
 
