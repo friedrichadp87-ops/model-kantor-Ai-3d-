@@ -1,6 +1,7 @@
-export const CANONICAL_UPDATE_URL = 'https://officecontent.netlify.app/';
-export const CANONICAL_UPDATE_HOST = 'officecontent.netlify.app';
-export const CANONICAL_VERSION_ENDPOINT = `${CANONICAL_UPDATE_URL}version.json`;
+// Every deployment checks its own /version.json manifest, whether hosted on
+// Netlify, Cloudflare Pages, Cloudflare Workers, or a custom domain.
+export const CANONICAL_UPDATE_URL = '/';
+export const CANONICAL_VERSION_ENDPOINT = '/version.json';
 
 export type DeviceInstallPlatform = 'android' | 'ios' | 'desktop';
 
@@ -40,8 +41,8 @@ export function detectDeviceInstallContext(params: {
 }
 
 export function isRunningOnCanonicalHost(hostname: string): boolean {
-  const normalized = hostname.trim().toLowerCase();
-  return normalized === CANONICAL_UPDATE_HOST || normalized.endsWith(`.${CANONICAL_UPDATE_HOST}`);
+  // The active origin is canonical for its own installed PWA/update lifecycle.
+  return hostname.trim().length > 0;
 }
 
 export function parseRemoteVersionPayload(raw: unknown): RemoteVersionPayload | null {

@@ -1,0 +1,138 @@
+name: Kantor AI 3D Cloudflare Runtime Checks
+
+on:
+  push:
+    branches:
+      - feature/dual-deploy-netlify-cloudflare
+  workflow_dispatch:
+
+concurrency:
+  group: kantor-ai-cloudflare-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cloudflare-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies (npm / Netlify compatibility)
+        run: npm ci --no-audit --no-fund
+
+      - name: Set up Bun 1.4.4
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+
+      - name: Verify Cloudflare Bun frozen-lockfile install and postinstall patch
+        run: |
+          bun install --frozen-lockfile
+          node --input-type=module -e \
+            "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('node_modules/iconv-lite/package.json','utf8')); if (p.version !== '0.7.0' || p.browser) { console.error(p); process.exit(1); } console.log('iconv-lite 0.7.0 Cloudflare stream patch verified.');"
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Build Vite frontend
+        run: npm run build
+
+      - name: Validate Cloudflare Worker bundle without deploying
+        run: npm run validate:cloudflare:worker
+
+      - name: Smoke test Cloudflare Worker runtime
+        shell: bash
+        env:
+          NODE_ENV: production
+          APP_URL: http://127.0.0.1:8787
+          FIREBASE_PROJECT_ID: kantor-ai-agent-creator
+        run: |
+          set -euo pipefail
+          npx wrangler dev --local --config wrangler.worker.jsonc --port 8787 > /tmp/kantor-worker.log 2>&1 &
+          SERVER_PID=$!
+          cleanup() {
+            kill "$SERVER_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          for attempt in $(seq 1 12); do
+            STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-worker-health.json -w '%{http_code}' http://127.0.0.1:8787/api/health || true)
+            if [ "$STATUS" = "200" ]; then break; fi
+            sleep 2
+          done
+
+          if [ "$STATUS" != "200" ]; then
+            cat /tmp/kantor-worker.log
+            cat /tmp/kantor-worker-health.json || true
+            exit 1
+          fi
+          grep -q '"ok":true' /tmp/kantor-worker-health.json
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8787/ -o /tmp/kantor-worker-index.html
+          grep -q '<div id="root"></div>' /tmp/kantor-worker-index.html
+          echo "Cloudflare Worker static assets + /api/health smoke test passed."
+
+      - name: Smoke test Cloudflare Pages frontend and Worker Service Binding
+        shell: bash
+        env:
+          NODE_ENV: production
+          APP_URL: http://127.0.0.1:8788
+          FIREBASE_PROJECT_ID: kantor-ai-agent-creator
+        run: |
+          set -euo pipefail
+
+          # The Pages Function forwards /api/* through a private Service Binding.
+          # Start the API Worker first, then connect Pages dev to that Worker.
+          npx wrangler dev --local --config wrangler.worker.jsonc --port 8787 > /tmp/kantor-pages-api-worker.log 2>&1 &
+          WORKER_PID=$!
+          PAGES_PID=""
+          cleanup() {
+            if [ -n "$PAGES_PID" ]; then kill "$PAGES_PID" 2>/dev/null || true; fi
+            kill "$WORKER_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          WORKER_STATUS=""
+          for attempt in $(seq 1 12); do
+            WORKER_STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-pages-worker-health.json -w '%{http_code}' http://127.0.0.1:8787/api/health || true)
+            if [ "$WORKER_STATUS" = "200" ]; then break; fi
+            sleep 2
+          done
+          if [ "$WORKER_STATUS" != "200" ]; then
+            cat /tmp/kantor-pages-api-worker.log
+            cat /tmp/kantor-pages-worker-health.json || true
+            exit 1
+          fi
+
+          npx wrangler pages dev dist --port 8788 --service KANTOR_API=kantor-ai-3d-worker > /tmp/kantor-pages.log 2>&1 &
+          PAGES_PID=$!
+
+          PAGES_STATUS=""
+          for attempt in $(seq 1 12); do
+            PAGES_STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-pages-health.json -w '%{http_code}' http://127.0.0.1:8788/api/health || true)
+            if [ "$PAGES_STATUS" = "200" ]; then break; fi
+            sleep 2
+          done
+
+          if [ "$PAGES_STATUS" != "200" ]; then
+            cat /tmp/kantor-pages.log
+            cat /tmp/kantor-pages-api-worker.log
+            cat /tmp/kantor-pages-health.json || true
+            exit 1
+          fi
+          grep -q '"ok":true' /tmp/kantor-pages-health.json
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8788/ -o /tmp/kantor-pages-index.html
+          grep -q '<div id="root"></div>' /tmp/kantor-pages-index.html
+          echo "Cloudflare Pages static assets + private Worker API Service Binding smoke test passed."

@@ -10,11 +10,14 @@ import {
   parseRemoteVersionPayload,
 } from './pwaConfig';
 
-test('PWA canonical update endpoints target https://officecontent.netlify.app/', () => {
-  assert.equal(CANONICAL_UPDATE_URL, 'https://officecontent.netlify.app/');
-  assert.equal(CANONICAL_VERSION_ENDPOINT, 'https://officecontent.netlify.app/version.json');
+test('PWA update manifest is same-origin across Netlify, Pages, and Workers', () => {
+  assert.equal(CANONICAL_UPDATE_URL, '/');
+  assert.equal(CANONICAL_VERSION_ENDPOINT, '/version.json');
   assert.equal(isRunningOnCanonicalHost('officecontent.netlify.app'), true);
-  assert.equal(isRunningOnCanonicalHost('localhost'), false);
+  assert.equal(isRunningOnCanonicalHost('kantor-ai.pages.dev'), true);
+  assert.equal(isRunningOnCanonicalHost('kantor-ai-worker.example.workers.dev'), true);
+  assert.equal(isRunningOnCanonicalHost('localhost'), true);
+  assert.equal(isRunningOnCanonicalHost(''), false);
 });
 
 test('detectDeviceInstallContext classifies PC, Android, iOS and standalone mode', () => {
@@ -41,7 +44,7 @@ test('detectDeviceInstallContext classifies PC, Android, iOS and standalone mode
   assert.equal(iosSafari.isInstalled, true);
 });
 
-test('compareBuildVersions detects newer Netlify builds cleanly', () => {
+test('compareBuildVersions detects newer builds for the active deployment', () => {
   const validPayload = parseRemoteVersionPayload({
     version: '1.0.0',
     buildId: '2026-11-26T04-00-00-000Z',
