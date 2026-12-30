@@ -137,7 +137,7 @@ function youtubeOAuthCredentialsUrl(uid: string, projectId: string): string {
 export async function getYoutubeOAuthClientCredentials(
   uid: string,
   firebaseIdToken: string,
-  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim()
+  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-3d-8ba51').trim()
 ): Promise<YoutubeOAuthClientCredentials | null> {
   const response = await firestoreRequest(
     youtubeOAuthCredentialsUrl(uid, projectId),
@@ -166,7 +166,7 @@ export async function saveYoutubeOAuthClientCredentials(
   uid: string,
   firebaseIdToken: string,
   input: unknown,
-  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim()
+  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-3d-8ba51').trim()
 ): Promise<YoutubeOAuthClientCredentials> {
   const credentials = validateYoutubeOAuthClientCredentials(input);
   const fields = {
@@ -212,7 +212,7 @@ export async function getYoutubeOAuthConfig(
     redirectUri: getYoutubeRedirectUri(),
     stateSecret: deriveYoutubeSecret(credentials.clientId, credentials.clientSecret, 'state').toString('base64url'),
     encryptionKey: deriveYoutubeSecret(credentials.clientId, credentials.clientSecret, 'refresh-token'),
-    projectId: (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim(),
+    projectId: (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-3d-8ba51').trim(),
   };
 }
 
@@ -391,7 +391,7 @@ export async function readYoutubeFirestoreDocument(
   collection: 'youtubeConnections' | 'youtubeUploads',
   documentId: string,
   firebaseIdToken: string,
-  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim()
+  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-3d-8ba51').trim()
 ): Promise<Record<string, unknown> | null> {
   const response = await firestoreRequest(
     firestoreDocumentUrl(projectId, uid, collection, documentId),
@@ -415,7 +415,7 @@ export async function writeYoutubeFirestoreDocument(
   documentId: string,
   data: Record<string, unknown>,
   firebaseIdToken: string,
-  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim()
+  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-3d-8ba51').trim()
 ): Promise<void> {
   const fields = Object.fromEntries(
     Object.entries(data).map(([key, value]) => [key, encodeFirestoreValue(value)])
@@ -443,7 +443,7 @@ export async function deleteYoutubeFirestoreDocument(
   collection: 'youtubeConnections' | 'youtubeUploads',
   documentId: string,
   firebaseIdToken: string,
-  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim()
+  projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-3d-8ba51').trim()
 ): Promise<void> {
   const response = await firestoreRequest(
     firestoreDocumentUrl(projectId, uid, collection, documentId),
