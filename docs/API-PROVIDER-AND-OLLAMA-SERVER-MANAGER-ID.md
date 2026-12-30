@@ -33,7 +33,7 @@ Atribut `apiKeys` berisi slot Gemini dan ElevenLabs; `updatedAt` menyimpan waktu
 ### Satu kali pembaruan Firestore Rules
 
 Agar Firestore menerima format API Key Manager yang baru, publikasikan aturan terbaru dari file `firestore.rules` di repository:
-1. Buka Firebase Console → proyek `kantor-ai-agent-creator`.
+1. Buka Firebase Console → proyek `kantor-ai-3d-8ba51`.
 2. Buka **Firestore Database → Rules**.
 3. Buka file `firestore.rules` dari branch utama repository GitHub.
 4. Salin seluruh isinya ke editor Rules Firebase, lalu klik **Publish**.
@@ -69,9 +69,9 @@ Pada setiap perangkat Windows:
    py -m pip install edge-tts fastapi uvicorn firebase-admin
    ```
 
-5. Siapkan Firebase service-account JSON untuk project `kantor-ai-agent-creator`. Simpan file ini hanya di komputer tersebut, jangan di GitHub.
+5. Siapkan Firebase service-account JSON untuk project `kantor-ai-3d-8ba51`. Simpan file ini hanya di komputer tersebut, jangan di GitHub.
 6. Atur variabel lingkungan Windows berikut **untuk Worker lokal saja**:
-   - `FIREBASE_PROJECT_ID=kantor-ai-agent-creator`
+   - `FIREBASE_PROJECT_ID=kantor-ai-3d-8ba51`
    - `FIREBASE_ALLOWED_UIDS=UID_FIREBASE_AKUN_PEMILIK`
    - `GOOGLE_APPLICATION_CREDENTIALS=C:\\path\\aman\\firebase-service-account.json`
 7. Jalankan Worker dengan perintah `py worker_edge_tts.py`.
