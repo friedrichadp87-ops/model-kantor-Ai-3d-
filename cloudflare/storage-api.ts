@@ -331,6 +331,20 @@ async function handleMigrationRoute(
     ).bind('completed', now, runId, ownerUid).run();
     return json({ ok: true, runId, status: 'completed', counts: JSON.parse(run.counts_json), completedAt: now });
   }
+  if (segments.length === 2 && segments[1] === 'fail' && request.method === 'POST') {
+    const run = await env.DB.prepare(
+      'SELECT status FROM cloud_migration_runs WHERE run_id = ? AND owner_uid = ? LIMIT 1'
+    ).bind(runId, ownerUid).first<{ status: string }>();
+    if (!run) return errorResponse('Sesi migrasi tidak ditemukan.', 404);
+    if (run.status !== 'running') return errorResponse('Sesi migrasi sudah selesai.', 409);
+    const body = await readJson(request, 8 * 1024);
+    const errorMessage = typeof body?.error === 'string' ? body.error.slice(0, 2000) : 'Migrasi dihentikan sebelum selesai.';
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      'UPDATE cloud_migration_runs SET status = ?, error_message = ?, completed_at = ? WHERE run_id = ? AND owner_uid = ? AND status = ?'
+    ).bind('failed', errorMessage, now, runId, ownerUid, 'running').run();
+    return json({ ok: true, runId, status: 'failed', error: errorMessage, completedAt: now });
+  }
   return errorResponse('Rute migrasi tidak ditemukan.', 404);
 }
 
