@@ -9,10 +9,7 @@ const worker = readFileSync('cloudflare/worker.ts', 'utf8');
 assert.equal(config.name, 'kantor-ai-3d-worker');
 assert.equal(config.d1_databases?.[0]?.binding, 'DB');
 assert.equal(config.d1_databases?.[0]?.database_name, 'kantor-ai-3d-prod');
-assert.equal(
-  config.d1_databases?.[0]?.database_id,
-  '055000c0-dfa4-47d5-8928-f7bd64c6b1c0'
-);
+assert.equal(config.d1_databases?.[0]?.database_id, '055000c0-dfa4-47d5-8928-f7bd64c6b1c0');
 assert.equal(config.d1_databases?.[0]?.migrations_dir, './migrations');
 
 assert.equal(config.r2_buckets?.[0]?.binding, 'R2_BUCKET');
@@ -35,21 +32,24 @@ for (const table of [
   'cloud_migration_runs',
   'cloud_worker_status'
 ]) {
-  assert.match(schema, new RegExp('CREATE TABLE IF NOT EXISTS ' + table + '\\b'));
+  assert.ok(
+    schema.includes('CREATE TABLE IF NOT EXISTS ' + table + ' ('),
+    'Missing D1 table schema: ' + table
+  );
 }
 
-assert.match(storageApi, /verifyFirebaseIdToken/);
-assert.match(storageApi, /sign_in_provider !== 'google\\.com'/);
-assert.match(storageApi, /owner_uid = \?/);
-assert.match(storageApi, /R2_BUCKET\\.put/);
-assert.match(storageApi, /JOBS_QUEUE\\.send/);
-assert.match(worker, /handleCloudStorageRequest/);
-assert.match(worker, /consumeCloudJobs/);
+assert.ok(storageApi.includes('verifyFirebaseIdToken'));
+assert.ok(storageApi.includes("sign_in_provider !== 'google.com'"));
+assert.ok(storageApi.includes('owner_uid = ?'));
+assert.ok(storageApi.includes('R2_BUCKET.put'));
+assert.ok(storageApi.includes('JOBS_QUEUE.send'));
+assert.ok(worker.includes('handleCloudStorageRequest'));
+assert.ok(worker.includes('consumeCloudJobs'));
 
 // Secrets and OAuth credential collections are deliberately excluded until a
 // dedicated encrypted migration path is implemented.
-assert.doesNotMatch(storageApi, /'providerSecrets'/);
-assert.doesNotMatch(storageApi, /'youtubeConnections'/);
+assert.ok(!storageApi.includes("'providerSecrets'"));
+assert.ok(!storageApi.includes("'youtubeConnections'"));
 
 console.log(
   'Cloudflare storage configuration verified: D1 binding/schema, private R2 bucket, Queue producer/consumer/DLQ, Firebase Google auth, and owner-scoped APIs.'
