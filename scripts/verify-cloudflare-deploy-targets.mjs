@@ -13,15 +13,17 @@ assert.equal(
   'The generic deploy script must target the dedicated Worker config.'
 );
 
-assert.match(
-  packageJson.scripts['deploy:cloudflare:worker'] ?? '',
-  /wrangler deploy --config wrangler\\.worker\\.jsonc/,
+assert.ok(
+  (packageJson.scripts['deploy:cloudflare:worker'] ?? '').includes(
+    'wrangler deploy --config wrangler.worker.jsonc'
+  ),
   'Worker deploy must explicitly select wrangler.worker.jsonc.'
 );
 
-assert.match(
-  packageJson.scripts['deploy:cloudflare:pages'] ?? '',
-  /wrangler pages deploy dist/,
+assert.ok(
+  (packageJson.scripts['deploy:cloudflare:pages'] ?? '').includes(
+    'wrangler pages deploy dist'
+  ),
   'Pages deploy must use the Wrangler Pages command and dist directory.'
 );
 
