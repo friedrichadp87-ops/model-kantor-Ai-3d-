@@ -95,7 +95,7 @@ API key dan secret backend cukup dipasang pada Cloudflare Worker karena Pages me
 | Nama | Jenis | Keterangan |
 |---|---|---|
 | `APP_URL` | Variable | URL HTTPS deployment yang sedang dipakai. Wajib disesuaikan per target untuk redirect YouTube OAuth. |
-| `FIREBASE_PROJECT_ID` | Variable | `kantor-ai-agent-creator` |
+| `FIREBASE_PROJECT_ID` | Variable | `kantor-ai-3d-8ba51` |
 | `GEMINI_API_KEY` | Secret | Opsional fallback bila API key tidak dikelola melalui Firestore. |
 | `OPENAI_API_KEY` | Secret | Opsional, untuk fallback/model yang dikonfigurasi. |
 | `ELEVENLABS_API_KEY` | Secret | Opsional fallback TTS. |
