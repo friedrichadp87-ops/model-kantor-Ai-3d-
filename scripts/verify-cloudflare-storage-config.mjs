@@ -9,6 +9,7 @@ const worker = readFileSync('cloudflare/worker.ts', 'utf8');
 const migrationClient = readFileSync('src/firebase/cloudflareMigration.ts', 'utf8');
 const migrationPanel = readFileSync('src/components/CloudflareMigrationPanel.tsx', 'utf8');
 const settingsDrawer = readFileSync('src/components/ProviderSettingsDrawer.tsx', 'utf8');
+const deployScript = readFileSync('scripts/deploy-cloudflare-worker.mjs', 'utf8');
 
 assert.equal(config.name, 'kantor-ai-3d-worker');
 assert.equal(config.d1_databases?.[0]?.binding, 'DB');
@@ -16,7 +17,9 @@ assert.equal(config.d1_databases?.[0]?.database_name, 'kantor-ai-3d-prod');
 assert.equal(config.d1_databases?.[0]?.database_id, '055000c0-dfa4-47d5-8928-f7bd64c6b1c0');
 assert.equal(config.d1_databases?.[0]?.migrations_dir, './migrations');
 assert.ok(packageJson.scripts['db:migrate:remote']?.includes('migrations apply DB --remote'));
-assert.ok(packageJson.scripts.deploy?.startsWith('npm run db:migrate:remote && npm run deploy:cloudflare:worker'));
+assert.equal(packageJson.scripts.deploy, 'node scripts/deploy-cloudflare-worker.mjs');
+assert.ok(deployScript.includes("branch === 'main'"));
+assert.ok(deployScript.includes("['run', 'db:migrate:remote']"));
 
 assert.equal(config.r2_buckets?.[0]?.binding, 'R2_BUCKET');
 assert.equal(config.r2_buckets?.[0]?.bucket_name, 'kantor-ai-3d-assets');
