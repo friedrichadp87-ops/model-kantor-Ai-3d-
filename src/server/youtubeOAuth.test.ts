@@ -105,7 +105,7 @@ test('YouTube OAuth redirect URI is derived from the deployed site URL, not a cu
 test('YouTube OAuth credentials are stored in the signed-in owner document and never need a Netlify secret variable', async () => {
   const originalFetch = globalThis.fetch;
   const originalProjectId = process.env.FIREBASE_PROJECT_ID;
-  process.env.FIREBASE_PROJECT_ID = 'kantor-ai-agent-creator';
+  process.env.FIREBASE_PROJECT_ID = 'kantor-ai-3d-8ba51';
   const calls: Array<{ url: string; method: string; authorization: string; body?: string }> = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
