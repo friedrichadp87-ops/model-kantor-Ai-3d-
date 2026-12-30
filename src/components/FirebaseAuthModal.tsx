@@ -234,7 +234,7 @@ export function FirebaseAuthModal({
                     ? 'Memeriksa koneksi Firebase...'
                     : syncStatus.connection === 'offline'
                     ? 'Firebase Offline'
-                    : 'Tersambung ke proyek kantor-ai-agent-creator'}
+                    : 'Tersambung ke proyek kantor-ai-3d-8ba51'}
                 </p>
                 <p className={`text-[11px] ${mutedText}`}>
                   {user
@@ -446,7 +446,7 @@ export function FirebaseAuthModal({
                 Masuk dengan Google (Firebase Auth)
               </button>
               <p className={`text-center text-[11px] leading-snug ${mutedText}`}>
-                Direkomendasikan — Firestore Rules proyek <code className="font-mono">kantor-ai-agent-creator</code>{' '}
+                Direkomendasikan — Firestore Rules proyek <code className="font-mono">kantor-ai-3d-8ba51</code>{' '}
                 memverifikasi login Google (<code className="font-mono">isGoogleOwner</code>).
               </p>
 

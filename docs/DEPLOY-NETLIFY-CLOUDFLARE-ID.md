@@ -150,7 +150,7 @@ Untuk project **Cloudflare Worker** (misalnya target `kantor-ai-3d`), isi pengat
 | Deploy command | `npm run deploy` |
 | Preview command (bila Preview aktif) | `npx wrangler preview --config wrangler.worker.jsonc` |
 
-`npm run deploy` menjalankan `scripts/deploy-cloudflare-worker.mjs`, lalu menjalankan `wrangler deploy --config wrangler.worker.jsonc`. Pada deploy Workers Builds dari branch `main`, script juga menerapkan migration D1 remote yang belum diterapkan sebelum deploy Worker. Ini penting karena konfigurasi root `wrangler.jsonc` sengaja disediakan untuk **Cloudflare Pages** dan tidak memiliki entrypoint Worker. Jangan gunakan `npx wrangler deploy` tanpa `--config` pada project Worker ini.
+`npm run deploy` memanggil `npm run deploy:cloudflare:worker`, yang menjalankan `wrangler deploy --config wrangler.worker.jsonc`. Worker hanya meng-host asset frontend dan meneruskan API aplikasi yang memakai Firebase; tidak ada migrasi D1 saat deploy. Konfigurasi root `wrangler.jsonc` disediakan untuk **Cloudflare Pages** dan tidak memiliki entrypoint Worker. Jangan gunakan `npx wrangler deploy` tanpa `--config` pada project Worker ini.
 
 Untuk project **Cloudflare Pages**, jangan sambungkan Pages sebagai Workers Builds Worker. Gunakan pengaturan Cloudflare Pages → Builds & deployments dengan build command `npm run build` dan output directory `dist`. Jika Pages memang dideploy melalui Wrangler/Direct Upload, perintahnya adalah `npm run deploy:cloudflare:pages` (setara dengan `wrangler pages deploy dist`).
 
@@ -163,73 +163,54 @@ Jika log masih menunjukkan `npx wrangler deploy`, ubah field **Deploy command** 
 
 Workflow `Kantor AI 3D Cloudflare Runtime Checks` juga memvalidasi bahwa skrip Worker menunjuk ke `wrangler.worker.jsonc` dan skrip Pages memakai `wrangler pages deploy`, sehingga kedua target tidak tertukar lagi.
 
-## 9. Cloudflare Storage Foundation (D1 & Queues; tanpa R2)
+## 9. Firebase sebagai backend aplikasi
 
-Cloudflare Worker memakai binding yang sudah disiapkan untuk resource akun:
+Aplikasi Kantor AI 3D sekarang menggunakan **Firebase Authentication (Google) dan Cloud Firestore** pada project baru berikut. Cloudflare Workers/Pages hanya dipakai untuk hosting frontend dan menjalankan adapter API; Cloudflare D1, R2, dan Queues tidak lagi menjadi tempat penyimpanan aplikasi.
 
-| Binding | Resource |
+| Pengaturan Firebase | Nilai |
 |---|---|
-| `DB` | D1 `kantor-ai-3d-prod` |
-| `JOBS_QUEUE` | Queue `kantor-ai-3d-jobs` |
-| Dead Letter Queue | `kantor-ai-3d-jobs-dlq` |
+| Project ID | `kantor-ai-3d-8ba51` |
+| Auth domain | `kantor-ai-3d-8ba51.firebaseapp.com` |
+| Storage bucket terdaftar di SDK | `kantor-ai-3d-8ba51.firebasestorage.app` |
+| Messaging sender ID | `236544438399` |
 
-Skema D1 berada di `migrations/0001_cloud_storage.sql`. Jalankan migrasi lokal untuk uji, atau migrasi remote satu kali setelah memastikan nama/ID resource sesuai akun:
+Konfigurasi SDK browser berada di `src/firebase/client.ts`. `.firebaserc` juga menunjuk ke project baru agar perintah Firebase CLI menargetkan project yang benar. `FIREBASE_PROJECT_ID` di Wrangler Workers disetel ke project yang sama agar validasi Firebase ID Token, Provider API Key Manager, dan penyimpanan kredensial YouTube melalui Firestore REST tidak menunjuk ke project lama.
+
+### Aktifkan layanan satu kali di Firebase Console
+
+1. Pilih project `kantor-ai-3d-8ba51`.
+2. Buka **Authentication → Sign-in method**, aktifkan provider **Google**.
+3. Buka **Authentication → Settings → Authorized domains**, tambahkan domain aplikasi yang digunakan (misalnya domain `workers.dev` atau custom domain).
+4. Buat **Cloud Firestore Database** dalam mode Native. Pilih lokasi database dengan cermat karena lokasi database tidak dapat diubah setelah dibuat.
+5. Buka **Firestore Database → Rules**, publikasikan isi `firestore.rules` dari repository.
+
+Alternatif publikasi rules melalui Firebase CLI dari root repository (setelah Firebase CLI terpasang dan login ke akun pemilik project):
 
 ```bash
-npm ci
-npm run db:migrate:local
-npm run verify:cloudflare:storage
+firebase deploy --only firestore:rules
 ```
 
-Untuk menerapkan skema ke D1 produksi (hanya setelah meninjau migration SQL):
+Periksa bahwa Firebase CLI memilih project `kantor-ai-3d-8ba51` dengan `firebase use` sebelum deploy. Jangan menghapus project Firebase lama atau datanya; project lama tetap menjadi sumber pemulihan sampai data yang diperlukan berhasil dipindahkan secara terpisah.
 
-```bash
-npm run db:migrate:remote
-```
+### Environment variable server
 
-Perintah remote mengubah skema D1 yang ditunjuk oleh ID database di `wrangler.worker.jsonc`. Pada deploy produksi melalui Workers Builds, script `npm run deploy` menerapkan migration yang belum diterapkan secara otomatis sebelum Worker diunggah.
+Untuk Netlify atau runtime server lain, pastikan `FIREBASE_PROJECT_ID=kantor-ai-3d-8ba51`. Cloudflare Worker sudah mendapat nilai ini dari `wrangler.worker.jsonc`; jangan menaruh service-account JSON atau private key ke variabel frontend/Wrangler `vars`.
 
-### API Storage yang disiapkan
+Jika Windows Worker Edge-TTS memakai Firebase Admin, buat service-account JSON baru dari project ini, simpan hanya di PC, lalu perbarui `GOOGLE_APPLICATION_CREDENTIALS` dan `FIREBASE_ALLOWED_UIDS` dengan UID akun Google yang terdaftar pada project baru. Jangan menggunakan service-account lama dari project sebelumnya.
 
-Semua rute selain health check memerlukan Firebase ID Token yang valid dan sesi Google Sign-In. UID token dipakai sebagai partition key sehingga satu akun tidak dapat membaca atau mengubah data akun lain.
+### Perilaku data dan file
 
-- `GET /api/cloud-storage/v1/documents/{collection}`
-- `GET|PUT|DELETE /api/cloud-storage/v1/documents/{collection}/{documentId}`
-- `POST /api/cloud-storage/v1/migrations`
-- `POST /api/cloud-storage/v1/migrations/{runId}/batch`
-- `GET /api/cloud-storage/v1/migrations/{runId}`
-- `POST /api/cloud-storage/v1/migrations/{runId}/complete`
-- `POST /api/cloud-storage/v1/assets`, `GET|DELETE /api/cloud-storage/v1/assets/{assetId}` (saat ini mengembalikan HTTP 503 karena R2 tidak dikonfigurasi)
-- `POST /api/cloud-storage/v1/jobs`
-- `POST /api/cloud-storage/v1/pc/jobs/next`
-- `POST /api/cloud-storage/v1/pc/jobs/{jobId}/complete` atau `/fail`
-- `POST|GET /api/cloud-storage/v1/pc/status`
+Seluruh operasi dokumen aplikasi tetap memakai koleksi Firestore di bawah `users/{uid}`. Firebase Authentication memakai identitas pengguna di project baru; saat pertama kali login, Firebase dapat memberikan UID yang berbeda dari project lama. Oleh karena itu data lama tidak otomatis muncul pada project baru. Project lama tidak dihapus atau dikosongkan.
 
-R2 tidak diikat dalam `wrangler.worker.jsonc` karena akun ini belum dapat membuat bucket. Pastikan juga binding R2 lama bernama `R2_BUCKET` di Worker Cloudflare → Settings → Bindings sudah dihapus; binding lama yang tersimpan di Dashboard masih dapat muncul sebagai `(inherited)` ketika deploy. Karena itu endpoint aset sengaja mengembalikan HTTP 503 dengan pesan yang jelas; route ini tidak akan membuat deploy Worker gagal. Tabel metadata `cloud_assets` tetap disiapkan untuk tahap berikutnya, tetapi file media tidak diunggah ke D1. Jangan menganggap migrasi dokumen sebagai migrasi file.
+Catatan: saat ini kode aplikasi tidak memakai Firebase Storage SDK untuk mengunggah binary media. Bucket sudah dicantumkan dalam konfigurasi SDK, tetapi media yang dikelola secara lokal tetap mengikuti penyimpanan browser/PC Worker yang sudah ada. Jangan menganggap file media lama otomatis tersalin ke bucket Firebase.
 
-### Data yang sengaja belum dipindahkan
+### Cloudflare hanya untuk hosting
 
-Ini adalah tahap fondasi, bukan pemutusan Firestore. Client React dan dashboard AI Content Factory masih memakai Firestore untuk sebagian jalur baca/tulis. Collection rahasia `providerSecrets` dan kredensial OAuth YouTube juga dikecualikan dari API migrasi umum sampai enkripsi sisi aplikasi dan migrasi rahasia khusus selesai. Jangan hapus, kosongkan, atau menonaktifkan Firestore Rules/data lama.
+`wrangler.worker.jsonc` hanya mengikat Static Assets dan variabel project Firebase. D1, R2, serta Queue tidak lagi dikonfigurasi atau dipanggil oleh Worker aplikasi. Pada Cloudflare Dashboard → Worker `kantor-ai-3d` → Settings → Bindings, hapus binding lama `DB`, `JOBS_QUEUE`, dan `R2_BUCKET` bila masih tercantum sebagai binding yang diwarisi dari deployment terdahulu. Jangan menghapus resource Firebase.
 
-Setelah binding dan D1 schema siap, tahap berikutnya adalah memvalidasi migrasi dokumen non-rahasia dan mengalihkan jalur baca/tulis satu per satu. Migrasi file menunggu pilihan layanan object storage yang dapat digunakan pada akun ini. Login Google Firebase dan SQLite Windows Worker tetap digunakan. Endpoint pengambilan pekerjaan PC sudah disediakan, tetapi Windows Worker belum otomatis mem-poll endpoint cloud pada tahap ini. Integrasi poller dan sinkronisasi dua arah harus diselesaikan dan diuji terpisah; pekerjaan lokal yang sedang berjalan tetap tersimpan di SQLite untuk mode offline.
-
-### Catatan kuota dan billing
-
-Worker ini tidak lagi mengikat R2, jadi tidak memerlukan bucket atau aktivasi billing R2 untuk deploy. Penyimpanan file Cloudflare dinonaktifkan sementara; data dokumen D1 dan antrean Queue tetap berjalan. D1 dan Queue tetap tunduk pada kuota paket akun.
-
-### Panel migrasi dari aplikasi
-
-Setelah Worker Cloudflare aktif dan D1 migration diterapkan, buka **Pengaturan → Cloudflare Storage** saat login dengan Google. Panel memeriksa endpoint storage, lalu menyediakan aksi **Mulai Salin Data Non-Rahasia**. Aksi ini menyalin dokumen Firestore per UID ke D1; tidak melakukan cutover, tidak menghapus Firestore, dan tidak menyalin API Key Vault atau kredensial OAuth YouTube. Jika migrasi terputus, sesi D1 ditandai failed agar dapat dibedakan dari migrasi selesai.
-
-**Jangan menjalankan aksi migrasi sebelum endpoint `/api/cloud-storage/v1/health` menampilkan database `ready`.** Salinan harus dibandingkan dengan jumlah dokumen sumber sebelum jalur baca/tulis aplikasi dialihkan.
-
-### D1 migration otomatis saat deploy Worker
-
-Perintah `npm run deploy` memakai `scripts/deploy-cloudflare-worker.mjs`. Pada Workers Builds, migrasi remote D1 dijalankan hanya ketika `WORKERS_CI=1` dan `WORKERS_CI_BRANCH=main`; branch Preview melewati migrasi remote agar tidak mengubah schema database produksi. Jika nama branch tidak tersedia di lingkungan Workers Builds, deploy berhenti (fail closed). Di luar Workers Builds, migrasi remote hanya dijalankan ketika `APPLY_REMOTE_D1_MIGRATIONS=true` ditetapkan secara eksplisit. Setelah itu script menjalankan `wrangler deploy`. Perintah migration memakai binding `DB`, bukan nama database literal, dan Wrangler hanya menerapkan migration yang belum tercatat. Referensi: <https://developers.cloudflare.com/workers/ci-cd/builds/> dan <https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/>.
-
-Di Cloudflare Workers Builds, pertahankan:
+Cloudflare Workers Builds tetap menggunakan:
 
 - Build command: `npm run build`
 - Deploy command: `npm run deploy`
 
-Jadi schema D1 tahap ini diterapkan otomatis pada deploy Worker produksi dari branch `main`. Preview tidak menerapkan perubahan ke D1 produksi. Perintah `npm run db:migrate:local` hanya untuk uji lokal.
+Pages tetap dapat menjadi frontend/gateway melalui Service Binding `KANTOR_API` ke Worker `kantor-ai-3d`.

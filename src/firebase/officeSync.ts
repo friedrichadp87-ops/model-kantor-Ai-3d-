@@ -7,7 +7,7 @@ import type {
 } from '../office/shortsFactory';
 import type { AgentId, TaskEntry } from '../office/types';
 
-export const FIREBASE_PROJECT_ID = 'kantor-ai-agent-creator';
+export const FIREBASE_PROJECT_ID = 'kantor-ai-3d-8ba51';
 
 export const MASTER_BIBLE_CHUNK_MAX_BYTES = 400_000;
 export const MASTER_BIBLE_CHUNK_MAX_VERSES = 2500;

@@ -94,7 +94,7 @@ export async function verifyFirebaseIdToken(token: string): Promise<FirebaseToke
     throw new Error('Unsupported Firebase ID token signature.');
   }
 
-  const projectId = (process.env.FIREBASE_PROJECT_ID || 'kantor-ai-agent-creator').trim();
+  const projectId = (process.env.FIREBASE_PROJECT_ID || 'kantor-ai-3d-8ba51').trim();
   const expectedIssuer = `https://securetoken.google.com/${projectId}`;
   const now = Math.floor(Date.now() / 1000);
 

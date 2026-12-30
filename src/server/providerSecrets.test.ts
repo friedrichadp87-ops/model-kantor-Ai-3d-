@@ -64,7 +64,7 @@ test('saveProviderSecrets writes keys to the authenticated account Firestore doc
   const originalFetch = globalThis.fetch;
   const originalProjectId = process.env.FIREBASE_PROJECT_ID;
   const calls: Array<{ url: string; method: string; authorization: string; body?: string }> = [];
-  process.env.FIREBASE_PROJECT_ID = 'kantor-ai-agent-creator';
+  process.env.FIREBASE_PROJECT_ID = 'kantor-ai-3d-8ba51';
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = String(init?.method ?? 'GET').toUpperCase();

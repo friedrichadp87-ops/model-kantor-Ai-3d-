@@ -4,7 +4,7 @@ Install:
     py -m pip install edge-tts fastapi uvicorn firebase-admin
 
 Run:
-    set FIREBASE_PROJECT_ID=kantor-ai-agent-creator
+    set FIREBASE_PROJECT_ID=kantor-ai-3d-8ba51
     set FIREBASE_ALLOWED_UIDS=YOUR_FIREBASE_OWNER_UID
     set GOOGLE_APPLICATION_CREDENTIALS=C:\secure\kantor-ai-firebase-admin.json
     py worker_edge_tts.py
@@ -113,7 +113,7 @@ async def laporKantorAI(agen: str, status: str, detail: str) -> None:
         LOGGER.warning("Telegram notification failed (ignored): %s", type(exc).__name__)
 
 
-PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "kantor-ai-agent-creator").strip()
+PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "kantor-ai-3d-8ba51").strip()
 ALLOWED_UIDS = {
     value.strip()
     for value in os.getenv("FIREBASE_ALLOWED_UIDS", "").split(",")

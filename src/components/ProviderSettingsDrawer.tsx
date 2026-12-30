@@ -45,10 +45,9 @@ import { YoutubeSettingsPanel } from './YoutubeSettingsPanel';
 import { ProviderSecretsManager } from './ProviderSecretsManager';
 import { TelegramNotificationsPanel } from './TelegramNotificationsPanel';
 import { OllamaDeviceManager } from './OllamaDeviceManager';
-import { CloudflareMigrationPanel } from './CloudflareMigrationPanel';
 
 
-export type ProviderTab = 'ollama' | 'devices' | 'secrets' | 'gemini' | 'elevenlabs' | 'firebase' | 'youtube' | 'telegram' | 'cloudflare';
+export type ProviderTab = 'ollama' | 'devices' | 'secrets' | 'gemini' | 'elevenlabs' | 'firebase' | 'youtube' | 'telegram';
 
 interface ProviderSettingsDrawerProps {
   lighting: LightingPreset;
@@ -474,7 +473,6 @@ export function ProviderSettingsDrawer({
               { id: 'firebase', label: 'Firebase Console', Icon: Cloud },
               { id: 'youtube', label: 'YouTube OAuth', Icon: Youtube },
               { id: 'telegram', label: 'Notifikasi Telegram', Icon: Send },
-              { id: 'cloudflare', label: 'Cloudflare Storage', Icon: Database },
             ] as const
           ).map(({ id, label, Icon }) => {
             const active = activeTab === id;
@@ -585,9 +583,6 @@ export function ProviderSettingsDrawer({
 
         {activeTab === 'secrets' && <ProviderSecretsManager lighting={lighting} />}
         {activeTab === 'telegram' && <TelegramNotificationsPanel lighting={lighting} />}
-        {activeTab === 'cloudflare' && (
-          <CloudflareMigrationPanel lighting={lighting} userEmail={firebaseUser?.email ?? null} />
-        )}
 
         {activeTab === 'ollama' && (
           <div className="space-y-3">

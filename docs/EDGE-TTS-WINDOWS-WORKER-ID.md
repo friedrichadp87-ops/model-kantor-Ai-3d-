@@ -18,12 +18,12 @@ py -m pip install edge-tts fastapi uvicorn firebase-admin
 Simpan file `worker_edge_tts.py` di folder Worker. Jika Worker yang ada sudah menggunakan FastAPI, jangan jalankan server kedua; impor router sesuai bagian 5.
 
 ## 2. Firebase Admin
-Gunakan service-account JSON dari proyek Firebase `kantor-ai-agent-creator`. Simpan hanya di PC, di luar repository dan jangan kirim ke browser/GitHub.
+Gunakan service-account JSON dari proyek Firebase `kantor-ai-3d-8ba51`. Simpan hanya di PC, di luar repository dan jangan kirim ke browser/GitHub.
 
 Set variabel lingkungan PowerShell (ganti UID dan lokasi file):
 
 ```powershell
-$env:FIREBASE_PROJECT_ID = "kantor-ai-agent-creator"
+$env:FIREBASE_PROJECT_ID = "kantor-ai-3d-8ba51"
 $env:FIREBASE_ALLOWED_UIDS = "UID_FIREBASE_PEMILIK"
 $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\\secure\\kantor-ai-firebase-admin.json"
 ```

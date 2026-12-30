@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Profil pemilik studio yang kompatibel 100% dengan validProfile di proyek kantor-ai-agent-creator",
+      "description": "Profil pemilik studio yang kompatibel 100% dengan validProfile di proyek kantor-ai-3d-8ba51",
       "type": "object",
       "properties": {
         "email": {
@@ -589,7 +589,7 @@
       "schema": {
         "$ref": "#/entities/UserProfile"
       },
-      "description": "Dokumen profil pengguna terautentikasi (selaras 100% dengan validProfile proyek kantor-ai-agent-creator)"
+      "description": "Dokumen profil pengguna terautentikasi (selaras 100% dengan validProfile proyek kantor-ai-3d-8ba51)"
     },
     "/users/{userId}/workspace/settings": {
       "schema": {

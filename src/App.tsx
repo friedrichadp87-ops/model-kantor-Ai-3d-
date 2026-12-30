@@ -227,7 +227,7 @@ export default function App() {
     connection: 'checking',
     state: 'idle',
     lastSyncedAt: null,
-    message: 'Memeriksa koneksi ke proyek Firebase kantor-ai-agent-creator...',
+    message: 'Memeriksa koneksi ke proyek Firebase kantor-ai-3d-8ba51...',
     blockedPath: null,
   });
 
@@ -324,7 +324,7 @@ export default function App() {
           state: 'synced',
           lastSyncedAt: new Date().toISOString(),
           blockedPath: null,
-          message: 'Tersinkronisasi otomatis dengan Cloud Firestore (kantor-ai-agent-creator).',
+          message: 'Tersinkronisasi otomatis dengan Cloud Firestore (kantor-ai-3d-8ba51).',
         }));
       }
     });
