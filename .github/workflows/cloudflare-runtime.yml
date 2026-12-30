@@ -54,7 +54,7 @@ jobs:
           trap cleanup EXIT
 
           for attempt in $(seq 1 60); do
-            STATUS=$(curl -sS -o /tmp/kantor-worker-health.json -w '%{http_code}' http://127.0.0.1:8787/api/health || true)
+            STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-worker-health.json -w '%{http_code}' http://127.0.0.1:8787/api/health || true)
             if [ "$STATUS" = "200" ]; then break; fi
             sleep 2
           done
@@ -65,7 +65,7 @@ jobs:
             exit 1
           fi
           grep -q '"ok":true' /tmp/kantor-worker-health.json
-          curl -fsS http://127.0.0.1:8787/ -o /tmp/kantor-worker-index.html
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8787/ -o /tmp/kantor-worker-index.html
           grep -q '<div id="root"></div>' /tmp/kantor-worker-index.html
           echo "Cloudflare Worker static assets + /api/health smoke test passed."
 
@@ -85,7 +85,7 @@ jobs:
           trap cleanup EXIT
 
           for attempt in $(seq 1 60); do
-            STATUS=$(curl -sS -o /tmp/kantor-pages-health.json -w '%{http_code}' http://127.0.0.1:8788/api/health || true)
+            STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-pages-health.json -w '%{http_code}' http://127.0.0.1:8788/api/health || true)
             if [ "$STATUS" = "200" ]; then break; fi
             sleep 2
           done
@@ -96,6 +96,6 @@ jobs:
             exit 1
           fi
           grep -q '"ok":true' /tmp/kantor-pages-health.json
-          curl -fsS http://127.0.0.1:8788/ -o /tmp/kantor-pages-index.html
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8788/ -o /tmp/kantor-pages-index.html
           grep -q '<div id="root"></div>' /tmp/kantor-pages-index.html
           echo "Cloudflare Pages static assets + Pages Functions /api/health smoke test passed."
