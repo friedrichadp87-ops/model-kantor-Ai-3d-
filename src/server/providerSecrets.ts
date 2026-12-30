@@ -95,7 +95,7 @@ export function decodeProviderSecretMap(fields: Record<string, FirestoreValue> |
 }
 
 function documentUrl(uid: string): string {
-  const projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-agent-creator').trim();
+  const projectId = (process.env.FIREBASE_PROJECT_ID ?? 'kantor-ai-3d-8ba51').trim();
   return (
     'https://firestore.googleapis.com/v1/projects/' +
     encodeURIComponent(projectId) +
