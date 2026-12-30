@@ -5,8 +5,8 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-const CANONICAL_UPDATE_URL = 'https://officecontent.netlify.app/';
-const APP_VERSION = '1.0.0';
+const CANONICAL_UPDATE_URL = '/';
+const APP_VERSION = '1.2.1';
 const APP_BUILD_ID = new Date().toISOString().replace(/[:.]/g, '-');
 
 export default defineConfig(() => {
@@ -108,8 +108,8 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Stamps dist/version.json on every production build so installed PC & Android
-      // PWAs detect new Netlify deployments at https://officecontent.netlify.app/.
+      // Stamps dist/version.json on every production build so each installed PWA
+      // checks for updates on the same deployment origin (Netlify or Cloudflare).
       {
         name: 'stamp-build-version',
         apply: 'build',
@@ -159,7 +159,7 @@ export default defineConfig(() => {
     },
     server: {
       // Vite HMR is a development-only channel. Never advertise a local reload
-      // WebSocket from a production/Netlify build; Firestore remains responsible
+      // WebSocket from a production build; Firestore remains responsible
       // for application data synchronization.
       hmr: process.env.NODE_ENV !== 'production' && process.env.DISABLE_HMR !== 'true',
       // Also stop the dev file watcher when running in production.
