@@ -135,7 +135,8 @@ export async function migrateFirestoreToCloudflare(
   const counts: Record<string, number> = {};
   let processedDocuments = 0;
 
-  const profileSnapshot = await getDoc(doc(db, 'users', user.uid));
+  try {
+    const profileSnapshot = await getDoc(doc(db, 'users', user.uid));
   if (profileSnapshot.exists()) {
     const profileData = normalizeFirestoreValue(profileSnapshot.data()) as Record<string, unknown>;
     const profileBatch = await callMigrationApi(token, '/migrations/' + runId + '/batch', {
@@ -195,17 +196,26 @@ export async function migrateFirestoreToCloudflare(
     }
   }
 
-  const completed = await callMigrationApi(token, '/migrations/' + runId + '/complete', {});
-  onProgress?.({
-    phase: 'completed',
-    processedDocuments,
-    totalCollections: COLLECTIONS.length + 1,
-    message: 'Migrasi salinan selesai. Firestore lama tetap utuh.'
-  });
+    const completed = await callMigrationApi(token, '/migrations/' + runId + '/complete', {});
+    onProgress?.({
+      phase: 'completed',
+      processedDocuments,
+      totalCollections: COLLECTIONS.length + 1,
+      message: 'Migrasi salinan selesai. Firestore lama tetap utuh.'
+    });
 
-  return {
-    runId,
-    counts: completed.counts ?? counts,
-    processedDocuments
-  };
+    return {
+      runId,
+      counts: completed.counts ?? counts,
+      processedDocuments
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Migrasi gagal.';
+    try {
+      await callMigrationApi(token, '/migrations/' + runId + '/fail', { error: message });
+    } catch {
+      // Preserve the original migration error if closing the run also fails.
+    }
+    throw error;
+  }
 }
