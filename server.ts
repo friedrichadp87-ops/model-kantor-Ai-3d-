@@ -444,6 +444,8 @@ function mapGeminiApiError(err: unknown, fallbackLabel: string): { statusCode: n
 export interface ApiAppSecurityOverrides {
   verifyToken?: typeof verifyFirebaseIdToken;
   isUidAllowed?: typeof isAllowedFirebaseUid;
+  /** Override platform-specific FFmpeg availability without invoking child_process. */
+  ffmpegProbe?: () => Promise<boolean>;
 }
 
 export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): express.Express {
@@ -1084,16 +1086,18 @@ export function createApiApp(securityOverrides: ApiAppSecurityOverrides = {}): e
   }
 
   let ffmpegAvailableCache: boolean | null = null;
-  async function checkFfmpegAvailable(): Promise<boolean> {
-    if (ffmpegAvailableCache !== null) return ffmpegAvailableCache;
-    try {
-      await execFileAsync('ffmpeg', ['-version'], { timeout: 5000 });
-      ffmpegAvailableCache = true;
-    } catch {
-      ffmpegAvailableCache = false;
-    }
-    return ffmpegAvailableCache;
-  }
+  const checkFfmpegAvailable =
+    securityOverrides.ffmpegProbe ??
+    (async (): Promise<boolean> => {
+      if (ffmpegAvailableCache !== null) return ffmpegAvailableCache;
+      try {
+        await execFileAsync('ffmpeg', ['-version'], { timeout: 5000 });
+        ffmpegAvailableCache = true;
+      } catch {
+        ffmpegAvailableCache = false;
+      }
+      return ffmpegAvailableCache;
+    });
 
   app.get('/api/providers/secrets/status', async (_req, res) => {
     const loadError = res.locals.providerSecretsLoadError;
