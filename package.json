@@ -17,7 +17,7 @@
     "deploy:cloudflare:worker": "wrangler deploy --config wrangler.worker.jsonc",
     "validate:cloudflare:worker": "wrangler deploy --dry-run --config wrangler.worker.jsonc",
     "postinstall": "node scripts/patch-iconv-lite-cloudflare.mjs",
-    "deploy": "npm run db:migrate:remote && npm run deploy:cloudflare:worker",
+    "deploy": "node scripts/deploy-cloudflare-worker.mjs",
     "verify:cloudflare:targets": "node scripts/verify-cloudflare-deploy-targets.mjs",
     "db:migrate:local": "wrangler d1 migrations apply DB --local --config wrangler.worker.jsonc",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote --config wrangler.worker.jsonc",
