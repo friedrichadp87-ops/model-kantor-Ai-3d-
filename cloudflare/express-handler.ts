@@ -14,7 +14,9 @@ const apiServer = createServer(
 apiServer.listen(8787);
 
 // httpServerHandler returns a Worker handler object, not a bare function.
-const cloudflareHttpHandler = httpServerHandler({ port: 8787 });
+const cloudflareHttpHandler = httpServerHandler({ port: 8787 }) as unknown as {
+  fetch(request: Request): Promise<Response>;
+};
 
 export function handleCloudflareApiRequest(request: Request): Promise<Response> {
   return cloudflareHttpHandler.fetch(request);
