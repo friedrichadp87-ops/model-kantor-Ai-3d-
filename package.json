@@ -16,7 +16,9 @@
     "dev:cloudflare:worker": "wrangler dev --config wrangler.worker.jsonc",
     "deploy:cloudflare:worker": "wrangler deploy --config wrangler.worker.jsonc",
     "validate:cloudflare:worker": "wrangler deploy --dry-run --config wrangler.worker.jsonc",
-    "postinstall": "node scripts/patch-iconv-lite-cloudflare.mjs"
+    "postinstall": "node scripts/patch-iconv-lite-cloudflare.mjs",
+    "deploy": "npm run deploy:cloudflare:worker",
+    "verify:cloudflare:targets": "node scripts/verify-cloudflare-deploy-targets.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

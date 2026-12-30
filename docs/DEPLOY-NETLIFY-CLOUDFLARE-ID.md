@@ -135,3 +135,30 @@ npm run validate:cloudflare:worker
 ```
 
 Kemudian verifikasi `GET /api/health` pada URL Netlify, Pages, dan Workers. Tes ini memeriksa adapter/API dasar; OAuth Google, provider AI, Firestore Rules, TTS, serta rendering media native perlu diuji terpisah dengan konfigurasi deployment masing-masing.
+
+## 8. Perintah deploy Cloudflare Workers Builds
+
+Cloudflare Workers Builds dan Cloudflare Pages adalah dua jalur deployment yang berbeda. Log yang menampilkan `Executing user build command` dan `Executing user deploy command` berasal dari Workers Builds. Pengaturan build/deploy command tersimpan di Cloudflare Dashboard (Settings → Build), bukan di `wrangler.jsonc`.
+
+Untuk project **Cloudflare Worker** (misalnya target `kantor-ai-3d-worker`), isi pengaturan Workers Builds seperti ini:
+
+| Pengaturan Workers Builds | Nilai yang benar |
+|---|---|
+| Production branch | `main` |
+| Root directory | `/` |
+| Build command | `npm run build` |
+| Deploy command | `npm run deploy` |
+| Preview command (bila Preview aktif) | `npx wrangler preview --config wrangler.worker.jsonc` |
+
+Script `npm run deploy` adalah alias khusus Worker yang memanggil `wrangler deploy --config wrangler.worker.jsonc`. Ini penting karena konfigurasi root `wrangler.jsonc` sengaja disediakan untuk **Cloudflare Pages** dan tidak memiliki entrypoint Worker. Jangan gunakan `npx wrangler deploy` tanpa `--config` pada project Worker ini.
+
+Untuk project **Cloudflare Pages**, jangan sambungkan Pages sebagai Workers Builds Worker. Gunakan pengaturan Cloudflare Pages → Builds & deployments dengan build command `npm run build` dan output directory `dist`. Jika Pages memang dideploy melalui Wrangler/Direct Upload, perintahnya adalah `npm run deploy:cloudflare:pages` (setara dengan `wrangler pages deploy dist`).
+
+Ringkasnya:
+
+- **Workers Builds → Worker:** `npm run build` lalu `npm run deploy`.
+- **Pages → Pages:** build `npm run build`, output `dist`; bila memakai Direct Upload, gunakan `npm run deploy:cloudflare:pages`.
+
+Jika log masih menunjukkan `npx wrangler deploy`, ubah field **Deploy command** di Cloudflare Dashboard menjadi `npm run deploy`, simpan, lalu retry build. Perubahan command Dashboard ini tidak dapat dilakukan melalui commit GitHub.
+
+Workflow `Kantor AI 3D Cloudflare Runtime Checks` juga memvalidasi bahwa skrip Worker menunjuk ke `wrangler.worker.jsonc` dan skrip Pages memakai `wrangler pages deploy`, sehingga kedua target tidak tertukar lagi.
