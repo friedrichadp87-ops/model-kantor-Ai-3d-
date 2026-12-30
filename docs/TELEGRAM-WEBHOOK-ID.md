@@ -28,7 +28,7 @@ Webhook sengaja fail-closed: kalau Bot Token, Allowed Chat ID, atau Webhook Secr
 ### Menyiapkan Firebase Admin
 
 1. Buka Firebase Console → Project settings → Service accounts.
-2. Buat/download service-account JSON untuk project `kantor-ai-agent-creator`.
+2. Buat/download service-account JSON untuk project `kantor-ai-3d-8ba51`.
 3. Tempel seluruh JSON sebagai nilai Environment Variable Netlify bernama `FIREBASE_SERVICE_ACCOUNT_JSON` dan tandai sebagai secret.
 4. Buka Firebase Console → Authentication → Users, lalu salin UID akun Google pemilik Kantor AI 3D ke `FIREBASE_OWNER_UID`.
 5. Jangan commit file service-account JSON ke GitHub.
