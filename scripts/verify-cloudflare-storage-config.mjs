@@ -22,8 +22,7 @@ assert.ok(deployScript.includes("branch === 'main'"));
 assert.ok(deployScript.includes("process.env.APPLY_REMOTE_D1_MIGRATIONS === 'true'"));
 assert.ok(deployScript.includes("['run', 'db:migrate:remote']"));
 
-assert.equal(config.r2_buckets?.[0]?.binding, 'R2_BUCKET');
-assert.equal(config.r2_buckets?.[0]?.bucket_name, 'kantor-ai-3d-assets');
+assert.equal(config.r2_buckets, undefined, 'R2 must not be required for Worker deployment when the account cannot create buckets.');
 
 assert.equal(
   config.queues?.producers?.find((entry) => entry.binding === 'JOBS_QUEUE')?.queue,
@@ -51,7 +50,9 @@ for (const table of [
 assert.ok(storageApi.includes('verifyFirebaseIdToken'));
 assert.ok(storageApi.includes("sign_in_provider !== 'google.com'"));
 assert.ok(storageApi.includes('owner_uid = ?'));
-assert.ok(storageApi.includes('R2_BUCKET.put'));
+assert.ok(storageApi.includes('R2_BUCKET?: R2Bucket'));
+assert.ok(storageApi.includes('if (!env.R2_BUCKET)'));
+assert.ok(storageApi.includes('Penyimpanan file Cloudflare belum aktif'));
 assert.ok(storageApi.includes('JOBS_QUEUE.send'));
 assert.ok(worker.includes('handleCloudStorageRequest'));
 assert.ok(worker.includes('consumeCloudJobs'));
@@ -71,5 +72,5 @@ assert.ok(migrationPanel.includes('Firestore lama tidak akan dihapus'));
 assert.ok(settingsDrawer.includes("id: 'cloudflare', label: 'Cloudflare Storage'"));
 
 console.log(
-  'Cloudflare storage configuration verified: D1 binding/schema, private R2 bucket, Queue producer/consumer/DLQ, Firebase Google auth, and owner-scoped APIs.'
+  'Cloudflare storage configuration verified: D1 binding/schema, optional R2 with safe disabled fallback, Queue producer/consumer/DLQ, Firebase Google auth, and owner-scoped APIs.'
 );
