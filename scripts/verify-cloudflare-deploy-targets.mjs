@@ -20,12 +20,18 @@ assert.ok(deployScript.includes("process.env.APPLY_REMOTE_D1_MIGRATIONS === 'tru
 assert.ok(deployScript.includes("['run', 'db:migrate:remote']"));
 assert.ok(deployScript.includes("['run', 'deploy:cloudflare:worker']"));
 
+assert.equal(
+  packageJson.scripts['deploy:cloudflare:worker'],
+  'node scripts/deploy-cloudflare-worker.mjs',
+  'The named Worker deploy script must also use the production-safe runner.'
+);
 assert.ok(
-  (packageJson.scripts['deploy:cloudflare:worker'] ?? '').includes(
+  (packageJson.scripts['deploy:cloudflare:worker:raw'] ?? '').includes(
     'wrangler deploy --config wrangler.worker.jsonc'
   ),
-  'Worker deploy must explicitly select wrangler.worker.jsonc.'
+  'The guarded raw Worker deploy must explicitly select wrangler.worker.jsonc.'
 );
+assert.ok(deployScript.includes("['run', 'deploy:cloudflare:worker:raw']"));
 
 assert.ok(
   (packageJson.scripts['deploy:cloudflare:pages'] ?? '').includes(
@@ -41,8 +47,8 @@ assert.equal(
 );
 assert.equal(
   pagesConfig.services?.find((binding) => binding.binding === 'KANTOR_API')?.service,
-  'kantor-ai-3d-worker',
-  'Pages must retain the private KANTOR_API Service Binding.'
+  'kantor-ai-3d',
+  'Pages must retain the private KANTOR_API Service Binding to the actual Worker.'
 );
 assert.equal(
   'main' in pagesConfig,
@@ -50,6 +56,7 @@ assert.equal(
   'Do not mix a Worker entrypoint into the Pages configuration.'
 );
 
+assert.equal(workerConfig.name, 'kantor-ai-3d');
 assert.equal(
   workerConfig.main,
   './cloudflare/worker.ts',
