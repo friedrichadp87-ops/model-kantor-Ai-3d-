@@ -16,6 +16,7 @@ interface StorageHealth {
   ok: boolean;
   database?: string;
   schemaVersion?: number;
+  objectStorage?: string;
   error?: string;
   missingTables?: string[];
 }
@@ -98,7 +99,7 @@ export function CloudflareMigrationPanel({
         <div className="flex items-start gap-2.5">
           <Database className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <h3 className="text-xs font-bold">Cloudflare Storage · D1, R2 &amp; Queues</h3>
+            <h3 className="text-xs font-bold">Cloudflare Storage · D1 &amp; Queues</h3>
             <p className={`mt-1 text-[11px] leading-relaxed ${muted}`}>
               Firebase tetap menangani login Google. Tab ini menyalin dokumen non-rahasia dari Firestore ke D1;
               tidak menghapus sumber lama dan belum mengalihkan aplikasi dari Firestore.
@@ -128,6 +129,12 @@ export function CloudflareMigrationPanel({
           </div>
         </div>
 
+        <div role="note" className={`mt-2 rounded-md border px-2.5 py-2 text-[11px] leading-relaxed ${isDark ? 'border-slate-700 bg-slate-900/60 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
+          Penyimpanan file Cloudflare (R2) sengaja tidak diaktifkan karena bucket tidak tersedia pada akun ini.
+          Deploy Worker tetap menggunakan D1 dan Queue. Endpoint upload aset Cloudflare akan memberi status 503;
+          file media tetap memakai jalur penyimpanan lama atau Worker PC lokal.
+        </div>
+
         {!health?.ok && (
           <div role="status" className={`mt-2 rounded-md border px-2.5 py-2 text-[11px] leading-relaxed ${isDark ? 'border-amber-500/30 bg-amber-950/30 text-amber-200' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
             {health?.missingTables?.length
@@ -149,7 +156,7 @@ export function CloudflareMigrationPanel({
         <h4 className="text-xs font-bold">Salin Firestore ke Cloudflare D1</h4>
         <p className={`mt-1 text-[11px] leading-relaxed ${muted}`}>
           Data profil, workspace, antrean, tugas, histori, Master Alkitab, dan metadata produksi akan disalin dalam batch.
-          File media Windows tetap lokal; R2 akan digunakan setelah bucket aktif dan jalur unggah aset dihubungkan.
+          File media Windows tetap lokal. Salinan file ke Cloudflare belum aktif karena akun ini tidak menyediakan bucket R2.
         </p>
         <button
           type="button"
