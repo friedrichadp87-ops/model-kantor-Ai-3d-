@@ -6,7 +6,7 @@
   "services": [
     {
       "binding": "KANTOR_API",
-      "service": "kantor-ai-3d-worker"
+      "service": "kantor-ai-3d"
     }
   ]
 }
