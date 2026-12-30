@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const config = JSON.parse(readFileSync('wrangler.worker.jsonc', 'utf8'));
+const schema = readFileSync('migrations/0001_cloud_storage.sql', 'utf8');
+const storageApi = readFileSync('cloudflare/storage-api.ts', 'utf8');
+const worker = readFileSync('cloudflare/worker.ts', 'utf8');
+const migrationClient = readFileSync('src/firebase/cloudflareMigration.ts', 'utf8');
+const migrationPanel = readFileSync('src/components/CloudflareMigrationPanel.tsx', 'utf8');
+const settingsDrawer = readFileSync('src/components/ProviderSettingsDrawer.tsx', 'utf8');
+
+assert.equal(config.name, 'kantor-ai-3d-worker');
+assert.equal(config.d1_databases?.[0]?.binding, 'DB');
+assert.equal(config.d1_databases?.[0]?.database_name, 'kantor-ai-3d-prod');
+assert.equal(config.d1_databases?.[0]?.database_id, '055000c0-dfa4-47d5-8928-f7bd64c6b1c0');
+assert.equal(config.d1_databases?.[0]?.migrations_dir, './migrations');
+
+assert.equal(config.r2_buckets?.[0]?.binding, 'R2_BUCKET');
+assert.equal(config.r2_buckets?.[0]?.bucket_name, 'kantor-ai-3d-assets');
+
+assert.equal(
+  config.queues?.producers?.find((entry) => entry.binding === 'JOBS_QUEUE')?.queue,
+  'kantor-ai-3d-jobs'
+);
+const consumer = config.queues?.consumers?.find((entry) => entry.queue === 'kantor-ai-3d-jobs');
+assert.ok(consumer, 'The jobs Queue must have a consumer.');
+assert.equal(consumer.dead_letter_queue, 'kantor-ai-3d-jobs-dlq');
+assert.equal(consumer.max_retries, 5);
+
+for (const table of [
+  'cloud_documents',
+  'cloud_assets',
+  'cloud_jobs',
+  'cloud_job_events',
+  'cloud_migration_runs',
+  'cloud_worker_status'
+]) {
+  assert.ok(
+    schema.includes('CREATE TABLE IF NOT EXISTS ' + table + ' ('),
+    'Missing D1 table schema: ' + table
+  );
+}
+
+assert.ok(storageApi.includes('verifyFirebaseIdToken'));
+assert.ok(storageApi.includes("sign_in_provider !== 'google.com'"));
+assert.ok(storageApi.includes('owner_uid = ?'));
+assert.ok(storageApi.includes('R2_BUCKET.put'));
+assert.ok(storageApi.includes('JOBS_QUEUE.send'));
+assert.ok(worker.includes('handleCloudStorageRequest'));
+assert.ok(worker.includes('consumeCloudJobs'));
+
+// Secrets and OAuth credential collections are deliberately excluded until a
+// dedicated encrypted migration path is implemented.
+assert.ok(!storageApi.includes("'providerSecrets'"));
+assert.ok(!storageApi.includes("'youtubeConnections'"));
+assert.ok(migrationClient.includes('user.getIdToken(true)'));
+assert.ok(migrationClient.includes("'profiles', ...COLLECTIONS"));
+assert.ok(migrationClient.includes("'/migrations/' + runId + '/fail'"));
+assert.ok(!migrationClient.includes("'providerSecrets'"));
+assert.ok(!migrationClient.includes("'youtubeConnections'"));
+assert.ok(!migrationClient.includes('deleteDoc('));
+assert.ok(migrationPanel.includes('migrateFirestoreToCloudflare'));
+assert.ok(migrationPanel.includes('Firestore lama tidak akan dihapus'));
+assert.ok(settingsDrawer.includes("id: 'cloudflare', label: 'Cloudflare Storage'"));
+
+console.log(
+  'Cloudflare storage configuration verified: D1 binding/schema, private R2 bucket, Queue producer/consumer/DLQ, Firebase Google auth, and owner-scoped APIs.'
+);

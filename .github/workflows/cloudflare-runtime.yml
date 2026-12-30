@@ -45,8 +45,10 @@ jobs:
           node --input-type=module -e \
             "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('node_modules/iconv-lite/package.json','utf8')); if (p.version !== '0.7.0' || p.browser) { console.error(p); process.exit(1); } console.log('iconv-lite 0.7.0 Cloudflare stream patch verified.');"
 
-      - name: Verify Cloudflare Pages and Workers deployment targets
-        run: npm run verify:cloudflare:targets
+      - name: Verify Cloudflare Pages, Workers, and storage bindings
+        run: |
+          npm run verify:cloudflare:targets
+          npm run verify:cloudflare:storage
       - name: Run unit tests
         run: npm test
 
@@ -55,6 +57,9 @@ jobs:
 
       - name: Build Vite frontend
         run: npm run build
+
+      - name: Apply D1 schema to local test database
+        run: npm run db:migrate:local
 
       - name: Validate Cloudflare Worker bundle without deploying
         run: npm run validate:cloudflare:worker
@@ -86,6 +91,15 @@ jobs:
             exit 1
           fi
           grep -q '"ok":true' /tmp/kantor-worker-health.json
+          STORAGE_STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-cloud-storage-health.json -w '%{http_code}' http://127.0.0.1:8787/api/cloud-storage/v1/health || true)
+          if [ "$STORAGE_STATUS" != "200" ]; then
+            cat /tmp/kantor-worker.log
+            cat /tmp/kantor-cloud-storage-health.json || true
+            exit 1
+          fi
+          grep -q '"database":"ready"' /tmp/kantor-cloud-storage-health.json
+          AUTH_STATUS=$(curl --connect-timeout 2 --max-time 5 -sS -o /tmp/kantor-storage-auth.json -w '%{http_code}' http://127.0.0.1:8787/api/cloud-storage/v1/documents/workspace || true)
+          test "$AUTH_STATUS" = "401"
           curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8787/ -o /tmp/kantor-worker-index.html
           grep -q '<div id="root"></div>' /tmp/kantor-worker-index.html
           echo "Cloudflare Worker static assets + /api/health smoke test passed."
