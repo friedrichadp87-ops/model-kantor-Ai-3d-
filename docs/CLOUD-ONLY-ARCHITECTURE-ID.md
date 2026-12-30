@@ -64,7 +64,7 @@ File aturan yang harus diterapkan adalah **`firestore.rules`** di direktori utam
 
 ### Cara paling mudah — Firebase Console
 
-1. Buka [Firebase Console](https://console.firebase.google.com/) dan pilih project **kantor-ai-agent-creator**.
+1. Buka [Firebase Console](https://console.firebase.google.com/) dan pilih project **kantor-ai-3d-8ba51**.
 2. Buka **Firestore Database → Rules**.
 3. Buka file [firestore.rules di GitHub](https://github.com/friedrichadp87-ops/model-kantor-Ai-3d-/blob/main/firestore.rules).
 4. Salin seluruh isi file itu, lalu ganti seluruh isi editor Rules Firebase.
@@ -74,7 +74,7 @@ Jangan hanya menambahkan potongan aturan baru di bagian bawah. File repository s
 
 ### Cara alternatif — Firebase CLI
 
-Repository menyediakan `firebase.json` dan `.firebaserc` yang sudah menunjuk ke project `kantor-ai-agent-creator` dan file aturan di `firestore.rules`. Dari direktori repository, setelah Firebase CLI terpasang dan Anda login ke akun Google yang mempunyai akses project, jalankan:
+Repository menyediakan `firebase.json` dan `.firebaserc` yang sudah menunjuk ke project `kantor-ai-3d-8ba51` dan file aturan di `firestore.rules`. Dari direktori repository, setelah Firebase CLI terpasang dan Anda login ke akun Google yang mempunyai akses project, jalankan:
 
 ```bash
 firebase deploy --only firestore:rules
