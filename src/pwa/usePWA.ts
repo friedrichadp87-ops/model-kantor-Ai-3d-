@@ -190,7 +190,7 @@ export function usePWA(): UsePWAResult {
     }
 
     setUpdateStatus('checking');
-    setUpdateMessage('Memeriksa pembaruan terbaru dari officecontent.netlify.app...');
+    setUpdateMessage('Memeriksa pembaruan terbaru pada alamat aplikasi ini...');
 
     let swFoundUpdate = false;
     try {
@@ -222,46 +222,35 @@ export function usePWA(): UsePWAResult {
       return;
     }
 
-    // On officecontent.netlify.app, fetch same-origin /version.json directly;
-    // on other hosts (localhost/preview), query our backend proxy so no CORS errors appear in console.
+    // Each deployment publishes its own manifest. Never redirect an installed
+    // Netlify, Pages, or Workers app to another provider's origin.
     try {
-      const res = await fetch(
-        isOnCanonicalHost ? `/version.json?t=${Date.now()}` : `/api/pwa/remote-version?t=${Date.now()}`,
-        { cache: 'no-store' }
-      );
+      const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
-        const json = (await res.json()) as unknown;
-        const candidate = isOnCanonicalHost
-          ? json
-          : (json as { reachable?: boolean; payload?: unknown })?.payload ?? null;
-        const parsed = parseRemoteVersionPayload(candidate);
+        const parsed = parseRemoteVersionPayload((await res.json()) as unknown);
         const cmp = compareBuildVersions(buildId, parsed);
         if (cmp.hasRemoteUpdate) {
           setRemoteUpdateAvailable(true);
           setBannerDismissed(false);
           setUpdateStatus('remote-update-ready');
           setUpdateMessage(
-            `Pembaruan baru tersedia di officecontent.netlify.app (build ${cmp.remoteBuildId}).`
+            `Pembaruan baru tersedia pada alamat aplikasi ini (build ${cmp.remoteBuildId}).`
           );
           return;
         }
         if (parsed) {
           setRemoteUpdateAvailable(false);
           setUpdateStatus('up-to-date');
-          setUpdateMessage('Aplikasi Anda sudah menggunakan versi terbaru.');
+          setUpdateMessage('Aplikasi ini sudah menggunakan versi terbaru.');
           return;
         }
       }
     } catch {
-      // Graceful fallback when running standalone without backend proxy
+      // Service Worker update checks remain available if the version manifest is offline.
     }
 
     setUpdateStatus('up-to-date');
-    setUpdateMessage(
-      isOnCanonicalHost
-        ? 'Tidak ada pembaruan tertunda. Aplikasi sudah mutakhir.'
-        : 'Siap sinkron otomatis setelah versi terbaru ini di-deploy ke officecontent.netlify.app.'
-    );
+    setUpdateMessage('Pembaruan aplikasi diperiksa langsung dari alamat deployment ini.');
   }, [buildId, isOnCanonicalHost, needRefresh]);
 
   const applyUpdate = useCallback(async (): Promise<void> => {
