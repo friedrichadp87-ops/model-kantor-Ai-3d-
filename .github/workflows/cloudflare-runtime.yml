@@ -45,7 +45,7 @@ jobs:
           node --input-type=module -e \
             "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('node_modules/iconv-lite/package.json','utf8')); if (p.version !== '0.7.0' || p.browser) { console.error(p); process.exit(1); } console.log('iconv-lite 0.7.0 Cloudflare stream patch verified.');"
 
-      - name: Verify Cloudflare Pages, Workers, and storage bindings
+      - name: Verify Cloudflare Pages, Worker hosting, and Firebase project configuration
         run: |
           npm run verify:cloudflare:targets
       - name: Run unit tests
