@@ -212,7 +212,7 @@ File R2 disimpan privat di bawah prefix UID pemilik dan metadata file disimpan d
 
 Ini adalah tahap fondasi, bukan pemutusan Firestore. Client React dan dashboard AI Content Factory masih memakai Firestore untuk sebagian jalur baca/tulis. Collection rahasia `providerSecrets` dan kredensial OAuth YouTube juga dikecualikan dari API migrasi umum sampai enkripsi sisi aplikasi dan migrasi rahasia khusus selesai. Jangan hapus, kosongkan, atau menonaktifkan Firestore Rules/data lama.
 
-Setelah binding dan D1 schema siap, tahap berikutnya adalah membangun migrator dari Firebase Auth aktif, membandingkan jumlah dokumen per koleksi, memigrasikan data non-rahasia dan file, lalu mengalihkan jalur baca/tulis satu per satu. Login Google Firebase dan SQLite Windows Worker tetap digunakan. PC Worker mengambil pekerjaan cloud hanya saat online; pekerjaan lokal yang sedang berjalan tetap tersimpan di SQLite untuk mode offline.
+Setelah binding dan D1 schema siap, tahap berikutnya adalah membangun migrator dari Firebase Auth aktif, membandingkan jumlah dokumen per koleksi, memigrasikan data non-rahasia dan file, lalu mengalihkan jalur baca/tulis satu per satu. Login Google Firebase dan SQLite Windows Worker tetap digunakan. Endpoint pengambilan pekerjaan PC sudah disediakan, tetapi Windows Worker belum otomatis mem-poll endpoint cloud pada tahap ini. Integrasi poller dan sinkronisasi dua arah harus diselesaikan dan diuji terpisah; pekerjaan lokal yang sedang berjalan tetap tersimpan di SQLite untuk mode offline.
 
 ### Catatan kuota dan billing
 
