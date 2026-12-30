@@ -223,3 +223,14 @@ Binding konfigurasi tidak mengaktifkan billing atau mengubah paket akun. R2 haru
 Setelah Worker Cloudflare aktif dan D1 migration diterapkan, buka **Pengaturan → Cloudflare Storage** saat login dengan Google. Panel memeriksa endpoint storage, lalu menyediakan aksi **Mulai Salin Data Non-Rahasia**. Aksi ini menyalin dokumen Firestore per UID ke D1; tidak melakukan cutover, tidak menghapus Firestore, dan tidak menyalin API Key Vault atau kredensial OAuth YouTube. Jika migrasi terputus, sesi D1 ditandai failed agar dapat dibedakan dari migrasi selesai.
 
 **Jangan menjalankan aksi migrasi sebelum endpoint `/api/cloud-storage/v1/health` menampilkan database `ready`.** Salinan harus dibandingkan dengan jumlah dokumen sumber sebelum jalur baca/tulis aplikasi dialihkan.
+
+### D1 migration otomatis saat deploy Worker
+
+Perintah `npm run deploy` menjalankan `npm run db:migrate:remote` terlebih dahulu, kemudian `wrangler deploy`. Perintah migration memakai binding `DB`, bukan nama database literal, sehingga tetap mengikuti resource yang ditetapkan di `wrangler.worker.jsonc`. Wrangler hanya menerapkan migration yang belum tercatat; setelah berhasil, ia mengambil backup D1 sebelum meneruskan deployment. <https://developers.cloudflare.com/workers/platform/deploy-buttons/>
+
+Di Cloudflare Workers Builds, pertahankan:
+
+- Build command: `npm run build`
+- Deploy command: `npm run deploy`
+
+Jadi schema D1 tahap ini diterapkan otomatis saat deploy Worker produksi. Perintah `npm run db:migrate:local` hanya untuk uji lokal. Jangan jalankan `db:migrate:remote` pada Preview environment yang diarahkan ke database produksi kecuali memang disengaja.
