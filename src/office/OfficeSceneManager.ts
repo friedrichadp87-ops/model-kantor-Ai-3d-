@@ -188,7 +188,8 @@ export class OfficeSceneManager {
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCFSoftShadowMap was removed in current Three.js; PCFShadowMap is the supported replacement.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 240);
