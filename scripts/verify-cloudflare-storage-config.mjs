@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const config = JSON.parse(readFileSync('wrangler.worker.jsonc', 'utf8'));
 const schema = readFileSync('migrations/0001_cloud_storage.sql', 'utf8');
 const storageApi = readFileSync('cloudflare/storage-api.ts', 'utf8');
