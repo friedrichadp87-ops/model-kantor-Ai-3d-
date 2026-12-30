@@ -150,7 +150,7 @@ Untuk project **Cloudflare Worker** (misalnya target `kantor-ai-3d-worker`), isi
 | Deploy command | `npm run deploy` |
 | Preview command (bila Preview aktif) | `npx wrangler preview --config wrangler.worker.jsonc` |
 
-Script `npm run deploy` adalah alias khusus Worker yang memanggil `wrangler deploy --config wrangler.worker.jsonc`. Ini penting karena konfigurasi root `wrangler.jsonc` sengaja disediakan untuk **Cloudflare Pages** dan tidak memiliki entrypoint Worker. Jangan gunakan `npx wrangler deploy` tanpa `--config` pada project Worker ini.
+`npm run deploy` menjalankan `scripts/deploy-cloudflare-worker.mjs`, lalu menjalankan `wrangler deploy --config wrangler.worker.jsonc`. Pada deploy Workers Builds dari branch `main`, script juga menerapkan migration D1 remote yang belum diterapkan sebelum deploy Worker. Ini penting karena konfigurasi root `wrangler.jsonc` sengaja disediakan untuk **Cloudflare Pages** dan tidak memiliki entrypoint Worker. Jangan gunakan `npx wrangler deploy` tanpa `--config` pada project Worker ini.
 
 Untuk project **Cloudflare Pages**, jangan sambungkan Pages sebagai Workers Builds Worker. Gunakan pengaturan Cloudflare Pages → Builds & deployments dengan build command `npm run build` dan output directory `dist`. Jika Pages memang dideploy melalui Wrangler/Direct Upload, perintahnya adalah `npm run deploy:cloudflare:pages` (setara dengan `wrangler pages deploy dist`).
 
@@ -163,14 +163,13 @@ Jika log masih menunjukkan `npx wrangler deploy`, ubah field **Deploy command** 
 
 Workflow `Kantor AI 3D Cloudflare Runtime Checks` juga memvalidasi bahwa skrip Worker menunjuk ke `wrangler.worker.jsonc` dan skrip Pages memakai `wrangler pages deploy`, sehingga kedua target tidak tertukar lagi.
 
-## 9. Cloudflare Storage Foundation (D1, R2, Queues)
+## 9. Cloudflare Storage Foundation (D1 & Queues; tanpa R2)
 
 Cloudflare Worker memakai binding yang sudah disiapkan untuk resource akun:
 
 | Binding | Resource |
 |---|---|
 | `DB` | D1 `kantor-ai-3d-prod` |
-| `R2_BUCKET` | Bucket privat `kantor-ai-3d-assets` |
 | `JOBS_QUEUE` | Queue `kantor-ai-3d-jobs` |
 | Dead Letter Queue | `kantor-ai-3d-jobs-dlq` |
 
@@ -188,7 +187,7 @@ Untuk menerapkan skema ke D1 produksi (hanya setelah meninjau migration SQL):
 npm run db:migrate:remote
 ```
 
-Perintah remote mengubah skema D1 yang ditunjuk oleh ID database di `wrangler.worker.jsonc`; jalankan satu kali dan pastikan hasilnya sukses sebelum mengaktifkan integrasi aplikasi.
+Perintah remote mengubah skema D1 yang ditunjuk oleh ID database di `wrangler.worker.jsonc`. Pada deploy produksi melalui Workers Builds, script `npm run deploy` menerapkan migration yang belum diterapkan secara otomatis sebelum Worker diunggah.
 
 ### API Storage yang disiapkan
 
@@ -200,26 +199,37 @@ Semua rute selain health check memerlukan Firebase ID Token yang valid dan sesi 
 - `POST /api/cloud-storage/v1/migrations/{runId}/batch`
 - `GET /api/cloud-storage/v1/migrations/{runId}`
 - `POST /api/cloud-storage/v1/migrations/{runId}/complete`
-- `POST /api/cloud-storage/v1/assets`, `GET|DELETE /api/cloud-storage/v1/assets/{assetId}`
+- `POST /api/cloud-storage/v1/assets`, `GET|DELETE /api/cloud-storage/v1/assets/{assetId}` (saat ini mengembalikan HTTP 503 karena R2 tidak dikonfigurasi)
 - `POST /api/cloud-storage/v1/jobs`
 - `POST /api/cloud-storage/v1/pc/jobs/next`
 - `POST /api/cloud-storage/v1/pc/jobs/{jobId}/complete` atau `/fail`
 - `POST|GET /api/cloud-storage/v1/pc/status`
 
-File R2 disimpan privat di bawah prefix UID pemilik dan metadata file disimpan di D1. Jangan mengaktifkan public bucket untuk aset privat pengguna.
+R2 tidak diikat dalam `wrangler.worker.jsonc` karena akun ini belum dapat membuat bucket. Karena itu endpoint aset sengaja mengembalikan HTTP 503 dengan pesan yang jelas; route ini tidak akan membuat deploy Worker gagal. Tabel metadata `cloud_assets` tetap disiapkan untuk tahap berikutnya, tetapi file media tidak diunggah ke D1. Jangan menganggap migrasi dokumen sebagai migrasi file.
 
 ### Data yang sengaja belum dipindahkan
 
 Ini adalah tahap fondasi, bukan pemutusan Firestore. Client React dan dashboard AI Content Factory masih memakai Firestore untuk sebagian jalur baca/tulis. Collection rahasia `providerSecrets` dan kredensial OAuth YouTube juga dikecualikan dari API migrasi umum sampai enkripsi sisi aplikasi dan migrasi rahasia khusus selesai. Jangan hapus, kosongkan, atau menonaktifkan Firestore Rules/data lama.
 
-Setelah binding dan D1 schema siap, tahap berikutnya adalah membangun migrator dari Firebase Auth aktif, membandingkan jumlah dokumen per koleksi, memigrasikan data non-rahasia dan file, lalu mengalihkan jalur baca/tulis satu per satu. Login Google Firebase dan SQLite Windows Worker tetap digunakan. Endpoint pengambilan pekerjaan PC sudah disediakan, tetapi Windows Worker belum otomatis mem-poll endpoint cloud pada tahap ini. Integrasi poller dan sinkronisasi dua arah harus diselesaikan dan diuji terpisah; pekerjaan lokal yang sedang berjalan tetap tersimpan di SQLite untuk mode offline.
+Setelah binding dan D1 schema siap, tahap berikutnya adalah memvalidasi migrasi dokumen non-rahasia dan mengalihkan jalur baca/tulis satu per satu. Migrasi file menunggu pilihan layanan object storage yang dapat digunakan pada akun ini. Login Google Firebase dan SQLite Windows Worker tetap digunakan. Endpoint pengambilan pekerjaan PC sudah disediakan, tetapi Windows Worker belum otomatis mem-poll endpoint cloud pada tahap ini. Integrasi poller dan sinkronisasi dua arah harus diselesaikan dan diuji terpisah; pekerjaan lokal yang sedang berjalan tetap tersimpan di SQLite untuk mode offline.
 
 ### Catatan kuota dan billing
 
-Binding konfigurasi tidak mengaktifkan billing atau mengubah paket akun. R2 harus benar-benar aktif dan bucket tersedia di akun Cloudflare. Jika Cloudflare Dashboard masih meminta aktivasi billing, deployment yang mengikat bucket R2 dapat gagal sampai bucket dapat diakses. D1 dan Queue juga tetap tunduk pada kuota paket akun.
+Worker ini tidak lagi mengikat R2, jadi tidak memerlukan bucket atau aktivasi billing R2 untuk deploy. Penyimpanan file Cloudflare dinonaktifkan sementara; data dokumen D1 dan antrean Queue tetap berjalan. D1 dan Queue tetap tunduk pada kuota paket akun.
 
 ### Panel migrasi dari aplikasi
 
 Setelah Worker Cloudflare aktif dan D1 migration diterapkan, buka **Pengaturan → Cloudflare Storage** saat login dengan Google. Panel memeriksa endpoint storage, lalu menyediakan aksi **Mulai Salin Data Non-Rahasia**. Aksi ini menyalin dokumen Firestore per UID ke D1; tidak melakukan cutover, tidak menghapus Firestore, dan tidak menyalin API Key Vault atau kredensial OAuth YouTube. Jika migrasi terputus, sesi D1 ditandai failed agar dapat dibedakan dari migrasi selesai.
 
 **Jangan menjalankan aksi migrasi sebelum endpoint `/api/cloud-storage/v1/health` menampilkan database `ready`.** Salinan harus dibandingkan dengan jumlah dokumen sumber sebelum jalur baca/tulis aplikasi dialihkan.
+
+### D1 migration otomatis saat deploy Worker
+
+Perintah `npm run deploy` memakai `scripts/deploy-cloudflare-worker.mjs`. Pada Workers Builds, migrasi remote D1 dijalankan hanya ketika `WORKERS_CI=1` dan `WORKERS_CI_BRANCH=main`; branch Preview melewati migrasi remote agar tidak mengubah schema database produksi. Jika nama branch tidak tersedia di lingkungan Workers Builds, deploy berhenti (fail closed). Di luar Workers Builds, migrasi remote hanya dijalankan ketika `APPLY_REMOTE_D1_MIGRATIONS=true` ditetapkan secara eksplisit. Setelah itu script menjalankan `wrangler deploy`. Perintah migration memakai binding `DB`, bukan nama database literal, dan Wrangler hanya menerapkan migration yang belum tercatat. Referensi: <https://developers.cloudflare.com/workers/ci-cd/builds/> dan <https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/>.
+
+Di Cloudflare Workers Builds, pertahankan:
+
+- Build command: `npm run build`
+- Deploy command: `npm run deploy`
+
+Jadi schema D1 tahap ini diterapkan otomatis pada deploy Worker produksi dari branch `main`. Preview tidak menerapkan perubahan ke D1 produksi. Perintah `npm run db:migrate:local` hanya untuk uji lokal.
