@@ -6,6 +6,10 @@ on:
       - feature/dual-deploy-netlify-cloudflare
   workflow_dispatch:
 
+concurrency:
+  group: kantor-ai-cloudflare-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -23,8 +27,19 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install dependencies
+      - name: Install dependencies (npm / Netlify compatibility)
         run: npm ci --no-audit --no-fund
+
+      - name: Set up Bun 1.4.4
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+
+      - name: Verify Cloudflare Bun frozen-lockfile install and postinstall patch
+        run: |
+          bun install --frozen-lockfile
+          node --input-type=module -e \
+            "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('node_modules/iconv-lite/package.json','utf8')); if (p.version !== '0.7.0' || p.browser) { console.error(p); process.exit(1); } console.log('iconv-lite 0.7.0 Cloudflare stream patch verified.');"
 
       - name: Run unit tests
         run: npm test
