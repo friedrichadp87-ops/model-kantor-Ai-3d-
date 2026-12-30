@@ -43,8 +43,8 @@ export function PWASidebarAction({ pwa, collapsed }: PWASidebarActionProps) {
           onClick={() => void handlePrimaryClick()}
           title={
             pwa.isInstalled
-              ? 'Aplikasi terpasang · Cek pembaruan via officecontent.netlify.app'
-              : `${installLabel} · Pembaruan otomatis via officecontent.netlify.app`
+              ? 'Aplikasi terpasang · Cek pembaruan via alamat aplikasi ini'
+              : `${installLabel} · Pembaruan otomatis via alamat aplikasi ini`
           }
           className={`flex w-full items-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 ${
             collapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-2.5 py-2 text-left'
@@ -82,7 +82,7 @@ export function PWASidebarAction({ pwa, collapsed }: PWASidebarActionProps) {
                 {hasUpdate
                   ? 'Klik untuk muat versi terbaru'
                   : pwa.isInstalled
-                  ? 'Update via officecontent.netlify.app'
+                  ? 'Update via alamat aplikasi ini'
                   : 'PC & Android · Auto-update browser'}
               </p>
             </div>
@@ -106,8 +106,8 @@ export function PWASidebarAction({ pwa, collapsed }: PWASidebarActionProps) {
                   Install Aplikasi (PC &amp; Android) &amp; Pembaruan Otomatis
                 </h2>
                 <p className="mt-0.5 text-[11px] text-slate-400">
-                  Sumber pembaruan resmi:{' '}
-                  <span className="font-mono text-sky-300">officecontent.netlify.app</span>
+                  Sumber pembaruan:{' '}
+                  <span className="font-mono text-sky-300">alamat aplikasi ini</span>
                 </p>
               </div>
               <button
@@ -131,7 +131,7 @@ export function PWASidebarAction({ pwa, collapsed }: PWASidebarActionProps) {
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-300">
                         Setelah diinstal dari{' '}
-                        <span className="font-mono text-sky-300">officecontent.netlify.app</span>,
+                        <span className="font-mono text-sky-300">alamat aplikasi ini</span>,
                         setiap pembaruan di browser akan otomatis masuk ke aplikasi PC &amp;
                         Android Anda.
                       </p>
@@ -153,7 +153,7 @@ export function PWASidebarAction({ pwa, collapsed }: PWASidebarActionProps) {
                         rel="noopener noreferrer"
                         className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 transition-colors hover:bg-sky-400"
                       >
-                        <span>Buka officecontent.netlify.app</span>
+                        <span>Buka situs ini</span>
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>
                     )}
@@ -171,7 +171,7 @@ export function PWASidebarAction({ pwa, collapsed }: PWASidebarActionProps) {
                     </div>
                     <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[11px] text-slate-300">
                       <li>
-                        Buka <span className="font-mono text-sky-300">officecontent.netlify.app</span>{' '}
+                        Buka <span className="font-mono text-sky-300">alamat aplikasi ini</span>{' '}
                         di Chrome atau Edge.
                       </li>
                       <li>
@@ -260,7 +260,7 @@ export function PWASidebarAction({ pwa, collapsed }: PWASidebarActionProps) {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 font-medium text-sky-300 underline-offset-2 hover:underline"
                   >
-                    <span>officecontent.netlify.app</span>
+                    <span>alamat aplikasi ini</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
                 </div>
@@ -295,7 +295,7 @@ export function PWAStatusToast({ pwa }: PWAStatusToastProps) {
           <div className="min-w-0 flex-1">
             <p className="font-semibold">Pembaruan Baru Tersedia</p>
             <p className="mt-0.5 text-[11px] text-slate-300">
-              Versi terbaru dari <span className="font-mono text-sky-300">officecontent.netlify.app</span>{' '}
+              Versi terbaru dari <span className="font-mono text-sky-300">alamat aplikasi ini</span>{' '}
               siap diterapkan.
             </p>
             <div className="mt-2 flex items-center gap-2">
