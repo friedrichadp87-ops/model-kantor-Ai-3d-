@@ -27,6 +27,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { mergeProviderConfig, type ProviderConfig } from '../office/providerConfig';
 import {
@@ -669,3 +670,49 @@ export async function deleteMasterBibleFromFirestore(uid: string): Promise<SyncW
     };
   }
 }
+
+
+export interface OrchestratorEmployeePresence {
+  id: string;
+  ownerUid: string;
+  floorId: number;
+  jobId: string;
+  employeeId: string;
+  employeeName: string;
+  role: string;
+  currentStep: number;
+  status: string;
+  note?: string;
+  updatedAt?: string;
+}
+
+export function subscribeOrchestratorEmployeeStatuses(
+  uid: string,
+  onData: (statuses: OrchestratorEmployeePresence[]) => void,
+  onError: (info: { permissionDenied: boolean; path: string; message: string }) => void
+): Unsubscribe {
+  const path = 'orchestrator_employee_status';
+  const statusesQuery = query(
+    collection(db, path),
+    where('ownerUid', '==', uid),
+    limit(100)
+  );
+  return onSnapshot(
+    statusesQuery,
+    (snapshot) => {
+      onData(snapshot.docs.map((item) => ({
+        ...(item.data() as Omit<OrchestratorEmployeePresence, 'id'>),
+        id: item.id,
+      })));
+    },
+    (error) => {
+      const info = buildFirestoreErrorInfo(error, OperationType.GET, path);
+      onError({
+        permissionDenied: isPermissionDeniedError(error),
+        path,
+        message: info.error,
+      });
+    }
+  );
+}
+
