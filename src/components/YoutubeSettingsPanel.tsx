@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, Save, ShieldCheck, Unplug, Youtube } from 'lucide-react';
 import { auth } from '../firebase/client';
 import type { LightingPreset } from '../office/types';
 import type { ShortsChannelId } from '../office/shortsFactory';
+
+import { beginPwaUpdateBlocker } from '../pwa/updateSafety';
 
 type PrivacyStatus = 'private' | 'unlisted' | 'public';
 interface ChannelConnection {
@@ -51,11 +53,21 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastStatusCheck, setLastStatusCheck] = useState<string | null>(null);
+  const refreshInFlightRef = useRef(false);
+  const operationBusyRef = useRef(false);
+  useEffect(() => { operationBusyRef.current = savingCredentials || Boolean(busy); }, [savingCredentials, busy]);
+  useEffect(() => {
+    if (!savingCredentials && !busy) return;
+    return beginPwaUpdateBlocker('youtube-settings-operation');
+  }, [savingCredentials, busy]);
+
   const panel = isDark ? 'border-slate-700 bg-slate-900/70' : 'border-slate-200 bg-white';
   const muted = isDark ? 'text-slate-400' : 'text-slate-600';
 
-  const refresh = useCallback(async () => {
-    if (!signedIn) return;
+  const refresh = useCallback(async (silent = true) => {
+    if (!signedIn || refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
     try {
       const response = await youtubeApiRequest('/api/youtube/status', { cache: 'no-store' });
       const data = await response.json() as { configured?: boolean; channels?: ChannelConnection[]; redirectUri?: string; error?: string };
@@ -63,13 +75,21 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
       setConfigured(data.configured === true);
       setRedirectUri(data.redirectUri ?? '');
       setChannels(data.channels ?? []);
-      setError(null);
+      setLastStatusCheck(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
+      if (silent) setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Tidak dapat memeriksa koneksi YouTube.');
-    }
+      if (!silent) setError(err instanceof Error ? err.message : 'Tidak dapat memeriksa koneksi YouTube.');
+    } finally { refreshInFlightRef.current = false; }
   }, [signedIn]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh(false);
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible' && !operationBusyRef.current) void refresh(true); }, 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible' && !operationBusyRef.current) void refresh(true); };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.clearInterval(poll); window.removeEventListener('focus', onVisible); document.removeEventListener('visibilitychange', onVisible); };
+  }, [refresh]);
 
   const saveCredentials = async () => {
     setSavingCredentials(true);
@@ -89,7 +109,7 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
           ? 'Konfigurasi diperbarui. Hubungkan ulang channel YouTube agar token lama diperbarui.'
           : 'Google OAuth Client ID dan Secret berhasil disimpan di Firestore akun Anda.'
       );
-      await refresh();
+      await refresh(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan konfigurasi OAuth.');
     } finally {
@@ -237,7 +257,7 @@ export function YoutubeSettingsPanel({ lighting, signedIn }: YoutubeSettingsPane
           <span className={`text-[11px] ${configured ? 'text-emerald-500' : 'text-amber-500'}`}>
             {configured ? 'Konfigurasi server terdeteksi' : 'Belum dikonfigurasi'}
           </span>
-          <button type="button" onClick={() => void refresh()} className={`text-[11px] underline ${muted}`}>Periksa ulang</button>
+          <span className={`text-[11px] ${muted}`}>Sinkron otomatis{lastStatusCheck ? ' · ' + lastStatusCheck : ''}</span>
           <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-sky-500 underline">
             Buat / kelola OAuth Client di Google Cloud <ExternalLink className="h-3 w-3" />
           </a>

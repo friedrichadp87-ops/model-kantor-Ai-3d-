@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { BUILDING_FLOORS, type FloorId } from '../office/buildingFloors';
 import type { ProviderConfig } from '../office/providerConfig';
+
 import { generateCloudNarration } from '../office/cloudTtsClient';
 import type { LightingPreset } from '../office/types';
 import {
@@ -39,6 +40,10 @@ export interface MediaStudioPrefill {
   imageAspect?: ImageAspectRatio;
   nonce: number;
 }
+
+import { beginPwaUpdateBlocker } from '../pwa/updateSafety';
+
+import { fetchWithRateLimitRetry } from '../office/retry';
 
 interface MediaStudioDrawerProps {
   activeFloorId: FloorId;
@@ -150,6 +155,11 @@ export function MediaStudioDrawer({
   const imagePromptId = useId();
   const fileUploadId = useId();
 
+  useEffect(() => {
+    if (!videoLoading && !imageLoading && !narrationBusy) return;
+    return beginPwaUpdateBlocker('media-studio-operation');
+  }, [videoLoading, imageLoading, narrationBusy]);
+
   const videos = items.filter((it) => it.kind === 'video');
   const images = items.filter((it) => it.kind === 'image');
 
@@ -189,7 +199,7 @@ export function MediaStudioDrawer({
 
     setVideoLoading(true);
     try {
-      const response = await fetch('/api/studio/video', {
+      const response = await fetchWithRateLimitRetry('/api/studio/video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -299,7 +309,7 @@ export function MediaStudioDrawer({
 
     setImageLoading(true);
     try {
-      const response = await fetch('/api/studio/image', {
+      const response = await fetchWithRateLimitRetry('/api/studio/image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

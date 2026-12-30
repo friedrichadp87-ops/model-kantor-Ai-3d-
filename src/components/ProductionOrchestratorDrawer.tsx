@@ -61,6 +61,10 @@ import {
 import { getFloorByChannelId } from '../office/buildingFloors';
 import type { AgentId, LightingPreset } from '../office/types';
 
+import { beginPwaUpdateBlocker } from '../pwa/updateSafety';
+
+import { fetchWithRateLimitRetry } from '../office/retry';
+
 export interface OrchestratorStageEvent {
   runId?: string;
   channelId: ShortsChannelId;
@@ -196,6 +200,11 @@ export function ProductionOrchestratorDrawer({
 
   const abortRef = useRef<AbortController | null>(null);
   const activeRunIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!running && !sceneBusyKey && !cloudTtsBusy && !packageBusy) return;
+    return beginPwaUpdateBlocker('production-studio-operation');
+  }, [running, sceneBusyKey, cloudTtsBusy, packageBusy]);
 
   const commandInputId = useId();
   const scopeInputId = useId();
@@ -404,7 +413,7 @@ export function ProductionOrchestratorDrawer({
       updateStage('story_plan', 'running', 'Menyusun rencana seri & referensi kitab...');
       runStageEvent(bp, 'story_plan', 'start', input.command.slice(0, 70));
 
-      const planRes = await fetch('/api/pipeline/plan-and-script', {
+      const planRes = await fetchWithRateLimitRetry('/api/pipeline/plan-and-script', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -497,7 +506,7 @@ export function ProductionOrchestratorDrawer({
         );
 
         try {
-          const kfRes = await fetch('/api/pipeline/scene-keyframe', {
+          const kfRes = await fetchWithRateLimitRetry('/api/pipeline/scene-keyframe', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             signal: controller.signal,
@@ -592,7 +601,7 @@ export function ProductionOrchestratorDrawer({
           );
 
           try {
-            const animRes = await fetch('/api/pipeline/scene-animate', {
+            const animRes = await fetchWithRateLimitRetry('/api/pipeline/scene-animate', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               signal: controller.signal,
@@ -703,7 +712,7 @@ export function ProductionOrchestratorDrawer({
 
       let avSyncApproved = true;
       try {
-        const avRes = await fetch('/api/pipeline/av-sync-check', {
+        const avRes = await fetchWithRateLimitRetry('/api/pipeline/av-sync-check', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
@@ -782,7 +791,7 @@ export function ProductionOrchestratorDrawer({
               totalDurationSec: Math.round(input.durationSeconds), sceneCount: 1, hasAudio: true,
               fileSizeBytes: blob.size, createdAt: new Date().toISOString() };
           } else {
-            const asmRes = await fetch('/api/pipeline/assemble-video', {
+            const asmRes = await fetchWithRateLimitRetry('/api/pipeline/assemble-video', {
               method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
               body: JSON.stringify({
                 scenes: scenesReadyForAssembly.map((scene) => ({
@@ -820,7 +829,7 @@ export function ProductionOrchestratorDrawer({
       runStageEvent(bp, 'final_qc', 'start');
 
       try {
-        const qcRes = await fetch('/api/pipeline/final-qc', {
+        const qcRes = await fetchWithRateLimitRetry('/api/pipeline/final-qc', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
@@ -891,7 +900,7 @@ export function ProductionOrchestratorDrawer({
     const refImg = sceneIdx > 0 ? runState.scenes[0]?.keyframeDataUrl : undefined;
 
     try {
-      const res = await fetch('/api/pipeline/scene-keyframe', {
+      const res = await fetchWithRateLimitRetry('/api/pipeline/scene-keyframe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -935,7 +944,7 @@ export function ProductionOrchestratorDrawer({
     const busyKey = `anim-${sc.sceneNumber}`;
     setSceneBusyKey(busyKey);
     try {
-      const res = await fetch('/api/pipeline/scene-animate', {
+      const res = await fetchWithRateLimitRetry('/api/pipeline/scene-animate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1000,7 +1009,7 @@ export function ProductionOrchestratorDrawer({
           totalDurationSec: Math.round(readyScenes.reduce((sum, scene) => sum + scene.durationSec, 0)),
           sceneCount: 1, hasAudio: true, fileSizeBytes: blob.size, createdAt: new Date().toISOString() };
       } else {
-        const res = await fetch('/api/pipeline/assemble-video', {
+        const res = await fetchWithRateLimitRetry('/api/pipeline/assemble-video', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             scenes: readyScenes.map((scene) => ({

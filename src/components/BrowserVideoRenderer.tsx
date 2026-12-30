@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertCircle, Clapperboard, Loader2 } from 'lucide-react';
 import { renderSingleImageNarration } from '../office/browserVideoRenderer';
 import type { AssembledVideoArtifact } from '../office/productionPipeline';
+
+import { beginPwaUpdateBlocker } from '../pwa/updateSafety';
 
 interface BrowserVideoRendererProps {
   imageDataUrl?: string;
@@ -30,6 +32,11 @@ export function BrowserVideoRenderer({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!busy) return;
+    return beginPwaUpdateBlocker('browser-video-render');
+  }, [busy]);
 
   const render = async () => {
     if (!imageDataUrl) { setError('Gambar latar renungan belum tersedia.'); return; }

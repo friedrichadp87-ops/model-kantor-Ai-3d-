@@ -414,10 +414,8 @@ export function subscribeShortsQueue(
           });
         }
       });
-      if (items.length > 0) {
-        items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        onItems(items);
-      }
+      items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      onItems(items);
     },
     (error) => {
       const errInfo = buildFirestoreErrorInfo(error, OperationType.LIST, path);

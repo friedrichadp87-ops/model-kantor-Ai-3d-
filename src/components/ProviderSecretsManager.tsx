@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { auth } from '../firebase/client';
 import type { LightingPreset } from '../office/types';
@@ -23,6 +23,8 @@ type SecretStatus = Record<SecretKey, {
   configured: boolean;
   source: 'app' | 'environment' | 'missing';
 }>;
+
+import { beginPwaUpdateBlocker } from '../pwa/updateSafety';
 
 interface StatusResponse {
   storageReady?: boolean;
@@ -115,6 +117,15 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
   const [busyKey, setBusyKey] = useState<SecretKey | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastStatusCheck, setLastStatusCheck] = useState<string | null>(null);
+  const refreshInFlightRef = useRef(false);
+  const operationBusyRef = useRef(false);
+  useEffect(() => { operationBusyRef.current = busy || Boolean(busyKey); }, [busy, busyKey]);
+
+  useEffect(() => {
+    if (!busy && !busyKey) return;
+    return beginPwaUpdateBlocker('provider-secret-operation');
+  }, [busy, busyKey]);
 
   const isDark = lighting === 'malam';
   const panel = isDark ? 'border-slate-700 bg-[#0f1c31]/85' : 'border-slate-200 bg-white';
@@ -124,6 +135,8 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
   const muted = isDark ? 'text-slate-400' : 'text-slate-600';
 
   const refreshStatus = useCallback(async () => {
+    if (refreshInFlightRef.current || operationBusyRef.current) return;
+    refreshInFlightRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -131,15 +144,22 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
       const data = (await response.json()) as StatusResponse;
       if (!response.ok) throw new Error(data.error || 'Gagal membaca status API key.');
       setStatus(data);
+      setLastStatusCheck(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Tidak dapat membaca status API key.');
     } finally {
+      refreshInFlightRef.current = false;
       setBusy(false);
     }
   }, []);
 
   useEffect(() => {
     void refreshStatus();
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible' && !operationBusyRef.current && !refreshInFlightRef.current) void refreshStatus(); }, 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible' && !operationBusyRef.current) void refreshStatus(); };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.clearInterval(poll); window.removeEventListener('focus', onVisible); document.removeEventListener('visibilitychange', onVisible); };
   }, [refreshStatus]);
 
   const save = async () => {
@@ -208,9 +228,7 @@ export function ProviderSecretsManager({ lighting }: { lighting: LightingPreset 
                   : <AlertCircle className="h-3 w-3 text-amber-500" />}
                 {status?.storageReady ? 'Penyimpanan akun siap' : 'Memeriksa penyimpanan akun'}
               </span>
-              <button type="button" onClick={() => void refreshStatus()} disabled={busy} className="inline-flex items-center gap-1 text-[10px] underline">
-                <RefreshCw className={'h-3 w-3 ' + (busy ? 'animate-spin' : '')} /> Periksa status
-              </button>
+              <span className="text-[10px] text-slate-400">Sinkron otomatis{lastStatusCheck ? ' · ' + lastStatusCheck : ''}</span>
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
               API key dibatasi untuk akun Google yang sedang masuk. Nilai kunci tidak dikirim kembali ke tampilan setelah disimpan.

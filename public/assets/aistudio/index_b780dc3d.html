@@ -1108,7 +1108,7 @@ button {
             </form>
           </div>
           <div>
-            <div class="section-heading"><div><h3>Seri yang direncanakan</h3><p class="muted">Pembuatan daftar berjalan per kitab dan dapat dilanjutkan setelah istirahat Minggu atau Worker dibuka kembali.</p></div><button class="btn" id="refreshBibleSeries" type="button">Perbarui</button></div>
+            <div class="section-heading"><div><h3>Seri yang direncanakan</h3><p class="muted">Pembuatan daftar berjalan per kitab dan dapat dilanjutkan setelah istirahat Minggu atau Worker dibuka kembali.</p></div><span class="pill" id="bibleSeriesAutoStatus">Sinkron otomatis</span></div>
             <div id="bibleSeriesList" class="bible-series-list"><div class="empty-state">Belum ada seri Alkitab. Pilih cakupan di sebelah kiri untuk membuat rencana.</div></div>
           </div>
         </div>
@@ -1141,7 +1141,7 @@ button {
               <div class="field"><label for="wfTargetDate">Tanggal tayang (opsional)</label><input id="wfTargetDate" type="date"></div>
             </div>
             <label class="check-row"><input id="wfAutoUpload" type="checkbox"><span><strong>Upload otomatis setelah QC lulus</strong><small>Jika tidak dicentang, video hanya dibuat di komputer dan dapat diunduh atau diunggah manual setelah ditinjau.</small></span></label>
-            <div class="actions"><button class="btn primary" id="wfStartButton" type="submit">▶ Mulai semua karyawan untuk konten ini</button><button class="btn" id="wfRefreshButton" type="button">Perbarui antrean</button></div>
+            <div class="actions"><button class="btn primary" id="wfStartButton" type="submit">▶ Mulai semua karyawan untuk konten ini</button><span class="pill" id="wfAutoSyncStatus">Sinkron otomatis</span></div>
             <p class="form-message" id="wfFormMessage" aria-live="polite"></p>
           </form>
         </div>
@@ -1185,7 +1185,7 @@ button {
           <p class="form-message" id="communityMessage" aria-live="polite"></p>
           <div id="communityReplyResult" class="empty-state">Draf balasan akan muncul di sini.</div>
         </div>
-        <div class="section-heading"><div><h2>Riwayat pemeriksaan & draf</h2><p class="muted">Disimpan lokal pada komputer Worker ini.</p></div><button class="btn" id="refreshGuardianHistory" type="button">Muat ulang</button></div>
+        <div class="section-heading"><div><h2>Riwayat pemeriksaan & draf</h2><p class="muted">Disimpan lokal pada komputer Worker ini.</p></div><span class="pill" id="guardianAutoSyncStatus">Sinkron otomatis</span></div>
         <div class="card settings-card" id="guardianHistory"><div class="empty-state">Belum ada pemeriksaan tersimpan.</div></div>
         <div class="notice warning-notice"><strong>Catatan penting:</strong> AI adalah pemeriksa awal, bukan pengganti pendeta, ahli teologi, atau pemeriksaan manusia. Untuk rujukan, teks sumber yang cocok hanya membuktikan bahwa ayat ditemukan di file lokal yang Anda unggah; aplikasi tidak mengesahkan keaslian atau lisensi file. Fakta sejarah yang tidak didukung bukti lokal akan ditandai untuk verifikasi manual. Komentar sensitif dan keadaan darurat harus ditangani manusia.</div>
       </section>
@@ -1208,7 +1208,7 @@ button {
         </div>
         <div class="card analytics-toolbar">
           <div class="field"><label for="analyticsDays">Rentang laporan</label><select id="analyticsDays"><option value="1">Kemarin (1 hari)</option><option value="7">7 hari terakhir</option><option value="30" selected>30 hari terakhir (bulanan)</option><option value="90">90 hari terakhir (audit)</option></select></div>
-          <div class="actions"><button class="btn primary" id="syncAllAnalytics" type="button">↻ Sinkronkan semua channel</button><button class="btn" id="generateAnalyticsReport" type="button">Buat laporan</button><button class="btn" id="exportAnalyticsCsv" type="button">Ekspor CSV</button></div>
+          <div class="actions"><button class="btn primary" id="syncAllAnalytics" type="button">↻ Sinkronkan Analytics sekarang</button><button class="btn" id="generateAnalyticsReport" type="button">Buat laporan</button><button class="btn" id="exportAnalyticsCsv" type="button">Ekspor CSV</button></div>
           <p class="form-message" id="analyticsMessage" aria-live="polite">Hubungkan channel dan izinkan scope YouTube Analytics untuk mengambil laporan.</p>
         </div>
         <div class="analytics-metrics">
@@ -1271,7 +1271,7 @@ button {
             <div class="field"><label for="churchShortsAspect">Format hasil</label><select id="churchShortsAspect"><option value="vertical">Vertikal 9:16 (Shorts)</option><option value="original">Pertahankan rasio asli</option></select></div>
           </div>
           <div class="field"><label for="churchShortsPrivacy">Visibilitas saat upload</label><select id="churchShortsPrivacy"><option value="private">Private (disarankan)</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></div>
-          <div class="actions"><button class="btn primary" id="churchShortsCreateClip" type="button">Potong & buat video Shorts</button><button class="btn" id="churchShortsRefresh" type="button">Muat ulang daftar</button></div>
+          <div class="actions"><button class="btn primary" id="churchShortsCreateClip" type="button">Potong & buat video Shorts</button><span class="pill" id="churchShortsAutoSyncStatus">Sinkron otomatis</span></div>
           <p class="form-message" id="churchShortsClipMessage" aria-live="polite"></p>
         </div>
         <div class="section-heading"><div><h2>3. Hasil potongan</h2><p class="muted">Tinjau atau unduh hasil sebelum memilih tombol upload. Upload memerlukan channel YouTube gereja yang sudah terhubung.</p></div></div>
@@ -1567,6 +1567,13 @@ let activeConnectRequests = new Set();
 let toastTimer = null;
 let workforceTasks = [];
 let workforcePollTimer = null;
+let workspaceAutoRefreshTimer = null;
+let workforceRefreshBusy = false;
+let bibleSeriesRefreshBusy = false;
+let guardianHistoryRefreshBusy = false;
+let churchShortsRefreshBusy = false;
+const youtubeStatusRequests = new Set();
+let lastAutoRefreshAt = null;
 let workforceSyncCache = new Map();
 let workforceSettings = { autoDailyProduction: false, dailyHour: 6, autoUploadAfterQC: false, autoAnalyticsSync: false, privacyStatus: "private", ttsProvider: "elevenlabs", imageProvider: "openverse", aiConfigured: false, sundayPauseEnabled: true, sundayPauseStart: 6, sundayPauseEnd: 15 };
 let bibleSeriesCache = [];
@@ -1738,7 +1745,7 @@ function renderYoutubeConnections() {
       <div class="youtube-connect-actions">
         <button class="btn primary" type="button" data-connect-channel="${escapeHtml(channel.id)}" ${busy || !canConnect ? 'disabled' : ''}>${buttonLabel}</button>
         ${cancelButton}
-        <button class="btn" type="button" data-refresh-channel="${escapeHtml(channel.id)}">Perbarui status</button>
+        <span class="muted" data-channel-auto-status="${escapeHtml(channel.id)}">Status diperiksa otomatis</span>
       </div>
       ${!canConnect ? '<small class="muted">Masukkan OAuth Client ID di Pengaturan terlebih dahulu.</small>' : ''}
     </article>`;
@@ -1828,50 +1835,47 @@ async function saveConnectedChannelToFirestore(channel, workerResult) {
   await setDoc(channelRef, data, { merge: true });
 }
 
-async function refreshYoutubeChannelStatus(channelId) {
+async function refreshYoutubeChannelStatus(channelId, silent = true) {
   const channel = CHANNELS.find((item) => item.id === channelId);
-  if (!channel) return;
+  if (!channel || !currentUser || youtubeStatusRequests.has(channelId)) return;
+  youtubeStatusRequests.add(channelId);
   try {
     const result = await getWorkerJson(`/api/youtube/status?channelId=${encodeURIComponent(channelId)}`);
-    if (result.connection?.ownerUid && result.connection.ownerUid !== currentUser.uid) {
-      showToast('Worker ini menyimpan koneksi milik workspace Google lain.', true);
-      return;
-    }
+    if (result.connection?.ownerUid && result.connection.ownerUid !== currentUser.uid) return;
     if (result.connection?.status === 'connected') {
-      await saveConnectedChannelToFirestore(channel, result.connection);
+      const previous = channelConnections[channelId] || {};
+      const changed = previous.connectionStatus !== 'connected'
+        || previous.youtubeChannelId !== result.connection.youtubeChannelId
+        || previous.youtubeChannelName !== result.connection.youtubeChannelName
+        || previous.connectedGoogleEmail !== result.connection.connectedGoogleEmail
+        || previous.subscriberCount !== (result.connection.subscriberCount || 0);
+      if (changed) await saveConnectedChannelToFirestore(channel, result.connection);
       channelConnections[channelId] = {
-        ...(channelConnections[channelId] || {}),
-        channelId,
-        channelName: channel.name,
-        connectionStatus: 'connected',
+        ...previous, channelId, channelName: channel.name, connectionStatus: 'connected',
         youtubeChannelId: result.connection.youtubeChannelId,
         youtubeChannelName: result.connection.youtubeChannelName,
         connectedGoogleEmail: result.connection.connectedGoogleEmail,
-        handle: result.connection.handle || '',
-        customUrl: result.connection.customUrl || '',
+        handle: result.connection.handle || '', customUrl: result.connection.customUrl || '',
         thumbnailUrl: result.connection.thumbnailUrl || '',
         subscriberCount: result.connection.subscriberCount || 0
       };
       renderYoutubeConnections();
-      render();
-      showToast(`${channel.name} berhasil disinkronkan.`);
-    } else if (result.connection?.status === 'error') {
-      channelConnections[channelId] = { ...(channelConnections[channelId] || {}), connectionStatus: 'error', lastConnectionError: result.connection.message || 'Koneksi gagal.' };
-      renderYoutubeConnections();
-      showToast(result.connection.message || 'Koneksi YouTube gagal.', true);
-    } else if (result.connection?.status === 'expired' || result.connection?.status === 'cancelled') {
+      if (!silent && changed) showToast(`${channel.name} berhasil disinkronkan.`);
+    } else if (['error','expired','cancelled'].includes(result.connection?.status)) {
       channelConnections[channelId] = {
         ...(channelConnections[channelId] || {}),
         connectionStatus: result.connection.status,
-        message: result.connection.message || 'Sesi login telah berakhir.'
+        lastConnectionError: result.connection.message || 'Koneksi YouTube perlu diperiksa.'
       };
       renderYoutubeConnections();
-      showToast(result.connection.message || 'Sesi login telah berakhir. Coba hubungkan kembali.', true);
-    } else {
-      showToast('Belum ada koneksi baru. Selesaikan login Google di jendela worker.');
+      if (!silent) showToast(result.connection.message || 'Koneksi YouTube perlu diperiksa.', true);
     }
+    const indicator = document.querySelector(`[data-channel-auto-status="${channelId}"]`);
+    if (indicator) indicator.textContent = 'Otomatis · ' + new Date().toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'});
   } catch (error) {
-    showToast(`Tidak dapat memeriksa status: ${error.message}`, true);
+    if (!silent) showToast(`Tidak dapat memeriksa status: ${error.message}`, true);
+  } finally {
+    youtubeStatusRequests.delete(channelId);
   }
 }
 
@@ -1920,7 +1924,7 @@ async function connectYoutubeChannel(channelId) {
       if (connection?.status === 'cancelled') throw new Error(connection.message || 'Login dibatalkan.');
       if (['expired','interrupted'].includes(connection?.status)) throw new Error(connection.message || 'Sesi login terputus. Silakan coba lagi.');
     }
-    if (!finished) showToast('Proses login belum selesai. Setelah menyetujui Google, tekan Perbarui status.');
+    if (!finished) showToast('Proses login belum selesai. Setelah menyetujui Google, status koneksi akan diperiksa otomatis.');
   } catch (error) {
     console.error('Connect YouTube channel:', error);
     channelConnections[channelId] = { ...(channelConnections[channelId] || {}), connectionStatus: 'error', lastConnectionError: error.message };
@@ -2117,6 +2121,32 @@ function resetVideoEditorStudio() {
   $('videoEditorResult').innerHTML = '<div class="empty-state">Belum ada hasil render Video Editor.</div>';
 }
 
+function refreshActiveWorkspaceView() {
+  if (!currentUser || document.visibilityState !== 'visible') return;
+  const activeView = document.querySelector('.view.active')?.id;
+  if (activeView === 'bibleSeries') void refreshBibleSeries(false);
+  else if (activeView === 'churchShorts') void refreshChurchShorts();
+  else if (activeView === 'guardians') void refreshGuardianHistory(false);
+  else if (activeView === 'channels') {
+    for (const channel of CHANNELS) {
+      if (channelConnections[channel.id]?.connectionStatus === 'connected' || channelConnections[channel.id]?.connectionStatus === 'connecting') {
+        void refreshYoutubeChannelStatus(channel.id, true);
+      }
+    }
+  }
+  lastAutoRefreshAt = new Date().toISOString();
+}
+
+function startWorkspaceAutoRefresh() {
+  if (workspaceAutoRefreshTimer) window.clearInterval(workspaceAutoRefreshTimer);
+  workspaceAutoRefreshTimer = window.setInterval(refreshActiveWorkspaceView, 60 * 1000);
+  document.removeEventListener('visibilitychange', refreshActiveWorkspaceView);
+  window.removeEventListener('focus', refreshActiveWorkspaceView);
+  document.addEventListener('visibilitychange', refreshActiveWorkspaceView);
+  window.addEventListener('focus', refreshActiveWorkspaceView);
+  refreshActiveWorkspaceView();
+}
+
 function showView(viewId) {
   document.querySelectorAll('.view').forEach((view) => view.classList.toggle('active', view.id === viewId));
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === viewId));
@@ -2201,13 +2231,19 @@ async function generateCommunityReply() {
   finally {button.disabled=false;button.textContent='Buat draf balasan';}
 }
 
-async function refreshGuardianHistory() {
-  const target=$('guardianHistory'); if(!target) return;
+async function refreshGuardianHistory(showErrors = false) {
+  const target=$('guardianHistory');
+  if(!target || !currentUser || guardianHistoryRefreshBusy) return;
+  guardianHistoryRefreshBusy=true;
   try {
     const data=await getWorkerJson('/api/guardians/history?limit=20');
     const items=data.reviews || [];
     target.innerHTML=items.length ? items.map(item=>`<div class="calendar-item"><div class="calendar-date">${new Date(Number(item.created_at)*1000).toLocaleString('id-ID')}</div><div class="calendar-detail"><strong>${escapeHtml(item.project_title || (item.review_type==='community_reply'?'Draf komentar':'Pemeriksaan naskah'))}</strong><small>${escapeHtml(item.review_type)} · ${escapeHtml(channelName(item.channel_id))}</small></div><span class="connection-status ${item.status==='LULUS'?'connected':item.status==='DITOLAK'?'error':'connecting'}">${escapeHtml(item.status || 'Disimpan')}</span></div>`).join('') : '<div class="empty-state">Belum ada pemeriksaan tersimpan.</div>';
-  } catch(error) { target.textContent='Riwayat belum dapat dimuat: '+error.message; }
+    const indicator=$('guardianAutoSyncStatus');
+    if(indicator)indicator.textContent='Sinkron otomatis · '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+  } catch(error) {
+    if(showErrors) target.textContent='Riwayat belum dapat dimuat: '+error.message;
+  } finally { guardianHistoryRefreshBusy=false; }
 }
 
 function applySettingsToForm() {
@@ -2558,7 +2594,8 @@ async function syncWorkforceTaskToFirestore(task) {
 }
 
 async function refreshWorkforceTasks(showErrors = false) {
-  if (!currentUser) return;
+  if (!currentUser || workforceRefreshBusy) return;
+  workforceRefreshBusy = true;
   try {
     const result = await getWorkerJson('/api/workforce/tasks');
     const op = result.operationStatus || {};
@@ -2570,9 +2607,11 @@ async function refreshWorkforceTasks(showErrors = false) {
       try { await syncWorkforceTaskToFirestore(task); }
       catch (syncError) { console.warn('Firestore workforce sync:', syncError); }
     }
+    const indicator=$('wfAutoSyncStatus');
+    if(indicator)indicator.textContent='Sinkron otomatis · '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
   } catch (error) {
     if (showErrors) showToast(`Tidak dapat memuat antrean AI: ${error.message}`, true);
-  }
+  } finally { workforceRefreshBusy = false; }
 }
 
 
@@ -2852,8 +2891,8 @@ function startWorkforcePolling() {
   refreshWorkforceTasks(false);
   loadWorkforceSettings();
   workforcePollTimer = window.setInterval(() => {
-    if (currentUser) refreshWorkforceTasks(false);
-  }, 3500);
+    if (currentUser && document.visibilityState === 'visible') refreshWorkforceTasks(false);
+  }, 30 * 1000);
 }
 
 function analyticsNumber(value) {
@@ -3146,6 +3185,9 @@ function startAutoAnalyticsSync() {
 
 function stopCloudListeners() {
   if (workforcePollTimer) { window.clearInterval(workforcePollTimer); workforcePollTimer = null; }
+  if (workspaceAutoRefreshTimer) { window.clearInterval(workspaceAutoRefreshTimer); workspaceAutoRefreshTimer = null; }
+  document.removeEventListener('visibilitychange', refreshActiveWorkspaceView);
+  window.removeEventListener('focus', refreshActiveWorkspaceView);
   if (bibleSeriesPollTimer) { window.clearInterval(bibleSeriesPollTimer); bibleSeriesPollTimer = null; }
   if (analyticsAutoSyncTimer) { window.clearInterval(analyticsAutoSyncTimer); analyticsAutoSyncTimer = null; }
   if (typeof stopJobsListener === 'function') stopJobsListener();
@@ -3268,6 +3310,7 @@ async function connectWorkspace(user) {
 
     checkYoutubeWorker();
     startWorkforcePolling();
+  startWorkspaceAutoRefresh();
   } catch (error) {
     console.error('Workspace initialization:', error);
     showToast('Gagal menyiapkan data akun. Pastikan Firestore sudah dibuat dan Rules sudah dipasang.', true);
@@ -3533,8 +3576,9 @@ function renderBibleSeriesList() {
     </article>`;
   }).join('');
 }
-async function refreshBibleSeries(showErrors=true) {
-  if (!currentUser) return;
+async function refreshBibleSeries(showErrors=false) {
+  if (!currentUser || bibleSeriesRefreshBusy) return;
+  bibleSeriesRefreshBusy = true;
   try {
     await loadBibleCatalog();
     const [seriesResult,sourceResult] = await Promise.all([
@@ -3566,6 +3610,15 @@ async function refreshBibleSeries(showErrors=true) {
     renderBibleSeriesList();
   } catch (error) {
     if (showErrors) showToast(`Tidak dapat memuat Bible Series: ${error.message}`, true);
+  } finally {
+    bibleSeriesRefreshBusy = false;
+    const indicator=$('bibleSeriesAutoStatus');
+    if(indicator)indicator.textContent='Sinkron otomatis · '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+    const activeSeries = bibleSeriesCache.some((series) => !['completed','failed','partial','paused','paused_quota','planned'].includes(String(series.status || '').toLowerCase()));
+    if (!activeSeries && bibleSeriesPollTimer) {
+      clearInterval(bibleSeriesPollTimer);
+      bibleSeriesPollTimer = null;
+    }
   }
 }
 async function planBibleSeries(event) {
@@ -3587,7 +3640,7 @@ async function planBibleSeries(event) {
     showToast(result.message || 'AI mulai menyusun episode.');
     await refreshBibleSeries(false);
     if (bibleSeriesPollTimer) clearInterval(bibleSeriesPollTimer);
-    bibleSeriesPollTimer = setInterval(()=>refreshBibleSeries(false),5000);
+    bibleSeriesPollTimer = setInterval(()=>{ if(document.visibilityState==='visible') refreshBibleSeries(false); },60*1000);
   } catch (error) {
     $('bibleSeriesFormMessage').textContent = error.message;
     showToast(error.message,true);
@@ -3608,7 +3661,7 @@ async function queueBibleEpisode(seriesId, episodeId=null) {
   } catch(error){showToast(error.message,true);}
 }
 async function resumeBibleSeries(seriesId) {
-  try { const result=await getWorkerJson('/api/bible/series/resume',{method:'POST',body:JSON.stringify({seriesId})}); showToast(result.message); await refreshBibleSeries(false); if(bibleSeriesPollTimer)clearInterval(bibleSeriesPollTimer); bibleSeriesPollTimer=setInterval(()=>refreshBibleSeries(false),5000); }
+  try { const result=await getWorkerJson('/api/bible/series/resume',{method:'POST',body:JSON.stringify({seriesId})}); showToast(result.message); await refreshBibleSeries(false); if(bibleSeriesPollTimer)clearInterval(bibleSeriesPollTimer); bibleSeriesPollTimer=setInterval(()=>{ if(document.visibilityState==='visible') refreshBibleSeries(false); },60*1000); }
   catch(error){showToast(error.message,true);}
 }
 async function importLocalBibleJson() {
@@ -3664,7 +3717,8 @@ async function uploadChurchShortsSource() {
 }
 
 async function refreshChurchShorts() {
-  if (!currentUser) return;
+  if (!currentUser || churchShortsRefreshBusy) return;
+  churchShortsRefreshBusy=true;
   try {
     const data = await getWorkerJson('/api/church-shorts');
     churchShortsSources = data.sources || []; churchShortsClips = data.clips || [];
@@ -3674,7 +3728,11 @@ async function refreshChurchShorts() {
     if (churchShortsSources.some(item=>item.source_id===previous)) select.value=previous;
     else if (churchShortsSourceId && churchShortsSources.some(item=>item.source_id===churchShortsSourceId)) select.value=churchShortsSourceId;
     renderChurchShortsClips();
-  } catch (error) { $('churchShortsList').innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`; }
+    const indicator=$('churchShortsAutoSyncStatus');
+    if(indicator)indicator.textContent='Sinkron otomatis · '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+  } catch (error) {
+    $('churchShortsList').innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
+  } finally { churchShortsRefreshBusy=false; }
 }
 
 function renderChurchShortsClips() {
@@ -3749,7 +3807,6 @@ function initializeAppUI() {
   $('churchShortsCreateClip').addEventListener('click', createChurchShortsClip);
   $('churchShortsGenerateMeta').addEventListener('click', generateChurchShortsMetadata);
   $('churchShortsTranscribe').addEventListener('click', startChurchShortsTranscription);
-  $('churchShortsRefresh').addEventListener('click', refreshChurchShorts);
   $('churchShortsList').addEventListener('click', (event) => { const d=event.target.closest('[data-church-download]'); const u=event.target.closest('[data-church-upload]'); if(d) downloadChurchShorts(d.dataset.churchDownload); if(u) uploadChurchShorts(u.dataset.churchUpload); });
   $('importLocalBibleJson').addEventListener('click', importLocalBibleJson);
   $('saveWorkforceSettings').addEventListener('click', saveWorkforceSettings);
@@ -3759,7 +3816,6 @@ function initializeAppUI() {
   $('bibleGroupSelect').addEventListener('change', updateBiblePlanEstimate);
   $('bibleBookSelect').addEventListener('change', updateBiblePlanEstimate);
   $('bibleBookChecks').addEventListener('change', updateBiblePlanEstimate);
-  $('refreshBibleSeries').addEventListener('click',()=>refreshBibleSeries(true));
   $('bibleSeriesList').addEventListener('click',(event)=>{
     const all=event.target.closest('[data-bible-queue-all]');
     const one=event.target.closest('[data-bible-queue-episode]');
@@ -3777,17 +3833,14 @@ function initializeAppUI() {
     if(copy) navigator.clipboard?.writeText(copy.dataset.bibleCopyRef).then(()=>showToast('Rujukan disalin.')).catch(()=>showToast('Tidak dapat menyalin rujukan.',true));
   });
 
-  $('wfRefreshButton').addEventListener('click', () => refreshWorkforceTasks(true));
   $('testWorkerButton').addEventListener('click', async () => { const online = await checkYoutubeWorker(); await loadWorkforceSettings(); showToast(online ? 'Worker terdeteksi melalui koneksi yang dikonfigurasi.' : 'Worker belum terhubung. Periksa URL HTTPS dan Tailscale Funnel.', !online); });
   $('saveWorkerTunnelUrl').addEventListener('click', saveWorkerTunnelSetting);
   $('testWorkerTunnelUrl').addEventListener('click', async () => { const candidate = $('workerTunnelUrl')?.value || ''; try { const normalized = normalizeWorkerBaseUrl(candidate); if (normalized !== YOUTUBE_WORKER_BASE) { localStorage.setItem(WORKER_TUNNEL_STORAGE_KEY, normalized); YOUTUBE_WORKER_BASE = normalized; } const online = await checkYoutubeWorker(); if (!online) throw new Error('Worker tidak merespons. Pastikan Tailscale Funnel dan Worker sedang aktif.'); $('workerTunnelMessage').textContent = `Koneksi berhasil: ${normalized}`; showToast('Koneksi Worker HTTPS berhasil.'); } catch (error) { $('workerTunnelMessage').textContent = error.message; $('workerTunnelMessage').classList.add('error-text'); showToast(error.message, true); } });
   $('workforceTasks').addEventListener('click', (event) => { const download = event.target.closest('[data-wf-download]'); const upload = event.target.closest('[data-wf-upload]'); const manualUpload = event.target.closest('[data-wf-manual-upload]'); const flowImport = event.target.closest('[data-flow-import]'); if (download) downloadWorkforceVideo(download.dataset.wfDownload); if (upload) uploadWorkforceVideo(upload.dataset.wfUpload, false); if (manualUpload) uploadWorkforceVideo(manualUpload.dataset.wfManualUpload, true); if (flowImport) importGoogleFlowClip(flowImport.dataset.flowImport, Number(flowImport.dataset.flowScene)); });
   $('youtubeConnections').addEventListener('click', (event) => {
     const connectButton = event.target.closest('[data-connect-channel]');
-    const refreshButton = event.target.closest('[data-refresh-channel]');
     const cancelButton = event.target.closest('[data-cancel-channel]');
     if (connectButton) connectYoutubeChannel(connectButton.dataset.connectChannel);
-    if (refreshButton) refreshYoutubeChannelStatus(refreshButton.dataset.refreshChannel);
     if (cancelButton) cancelYoutubeChannel(cancelButton.dataset.cancelChannel);
   });
   $('checkWorkerButton').addEventListener('click', async () => {
@@ -3817,7 +3870,6 @@ function initializeAppUI() {
   $('runSensitivityGuardian').addEventListener('click', () => runGuardianCheck('sensitivity'));
   $('generateCommunityReply').addEventListener('click', generateCommunityReply);
   $('copyCommunityReply').addEventListener('click', async () => { if(latestCommunityReply){ await navigator.clipboard.writeText(latestCommunityReply); showToast('Balasan disalin.'); } });
-  $('refreshGuardianHistory').addEventListener('click', refreshGuardianHistory);
   $('videoEditorRenderButton').addEventListener('click', renderVideoEditorStudio);
   $('videoEditorResetButton').addEventListener('click', resetVideoEditorStudio);
   document.querySelectorAll('[data-go]').forEach((button) => button.addEventListener('click', () => showView(button.dataset.go)));

@@ -201,69 +201,14 @@ export function PWASidebarAction({ pwa, collapsed }: PWASidebarActionProps) {
                 </div>
               )}
 
-              {/* Browser Sync & Update Checker */}
               <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-slate-100">
-                      Sinkronisasi Pembaruan Browser
-                    </p>
-                    <p className="mt-0.5 font-mono text-[10.5px] text-slate-400">
-                      Versi v{pwa.appVersion}
-                      {pwa.lastCheckedAt ? ` · Cek terakhir ${pwa.lastCheckedAt}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      data-testid="pwa-check-update-btn"
-                      disabled={pwa.updateStatus === 'checking'}
-                      onClick={() => void pwa.checkForUpdates()}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition-colors hover:bg-slate-700 disabled:opacity-60"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${
-                          pwa.updateStatus === 'checking' ? 'animate-spin' : ''
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {pwa.updateStatus === 'checking' ? 'Memeriksa...' : 'Cek Pembaruan'}
-                      </span>
-                    </button>
-                    {hasUpdate && (
-                      <button
-                        type="button"
-                        data-testid="pwa-apply-update-btn"
-                        onClick={() => void pwa.applyUpdate()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
-                      >
-                        <span>Perbarui Sekarang</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {pwa.updateMessage && (
-                  <p className="mt-2 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-[11px] text-slate-300">
-                    {pwa.updateMessage}
-                  </p>
-                )}
-
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-400">
-                  <span>
-                    Aplikasi otomatis memeriksa pembaruan baru setiap kali dibuka atau kembali online.
-                  </span>
-                  <a
-                    href={pwa.canonicalUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-sky-300 underline-offset-2 hover:underline"
-                  >
-                    <span>alamat aplikasi ini</span>
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  </a>
-                </div>
+                <p className="font-semibold text-slate-100">Pembaruan Otomatis</p>
+                <p className="mt-1 font-mono text-[10.5px] text-slate-400">
+                  Versi v{pwa.appVersion}{pwa.lastCheckedAt ? ` · Sinkron otomatis · Terakhir diperbarui ${pwa.lastCheckedAt}` : ' · Memeriksa versi otomatis'}
+                </p>
+                <p role="status" aria-live="polite" className="mt-2 text-[11px] text-slate-300">
+                  {pwa.updateMessage ?? 'Pemeriksaan dilakukan saat aplikasi dibuka, kembali online, dan tab aktif.'}
+                </p>
               </div>
             </div>
           </div>
@@ -286,38 +231,14 @@ export function PWAStatusToast({ pwa }: PWAStatusToastProps) {
   return (
     <div className="pointer-events-auto fixed right-4 bottom-4 z-40 flex max-w-sm flex-col gap-2">
       {showUpdate && (
-        <div
-          role="status"
-          data-testid="pwa-update-banner"
-          className="flex items-start gap-2.5 rounded-xl border border-sky-500/60 bg-[#0f172a] px-3.5 py-2.5 text-xs text-slate-100 shadow-2xl"
-        >
-          <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
+        <div role="status" data-testid="pwa-update-banner" className="flex items-start gap-2.5 rounded-xl border border-sky-500/60 bg-[#0f172a] px-3.5 py-2.5 text-xs text-slate-100 shadow-2xl">
+          <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-sky-400" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <p className="font-semibold">Pembaruan Baru Tersedia</p>
-            <p className="mt-0.5 text-[11px] text-slate-300">
-              Versi terbaru dari <span className="font-mono text-sky-300">alamat aplikasi ini</span>{' '}
-              siap diterapkan.
-            </p>
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void pwa.applyUpdate()}
-                className="rounded-lg bg-sky-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 transition-colors hover:bg-sky-400"
-              >
-                Perbarui Sekarang
-              </button>
-              <button
-                type="button"
-                onClick={pwa.dismissUpdateBanner}
-                className="rounded-lg px-2 py-1 text-[11px] font-medium text-slate-400 hover:text-white"
-              >
-                Nanti
-              </button>
-            </div>
+            <p className="font-semibold">Pembaruan otomatis menunggu aplikasi idle</p>
+            <p className="mt-0.5 text-[11px] text-slate-300">Aktivitas render, upload, penyimpanan, atau pengeditan tidak akan diputus.</p>
           </div>
         </div>
       )}
-
       {showOffline && (
         <div
           role="status"
