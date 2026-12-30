@@ -6,7 +6,7 @@ test('Firebase ID token verifier rejects unsupported JWT algorithms before trust
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const token = [
     encode({ alg: 'HS256', kid: 'not-a-google-key', typ: 'JWT' }),
-    encode({ aud: 'kantor-ai-agent-creator', sub: 'owner-uid' }),
+    encode({ aud: 'kantor-ai-3d-8ba51', sub: 'owner-uid' }),
     'signature',
   ].join('.');
   await assert.rejects(verifyFirebaseIdToken(token), /Unsupported Firebase ID token signature/);
