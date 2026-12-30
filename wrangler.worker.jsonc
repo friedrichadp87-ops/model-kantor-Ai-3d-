@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "kantor-ai-3d-worker",
+  "name": "kantor-ai-3d",
   "main": "./cloudflare/worker.ts",
   "compatibility_date": "2026-12-30",
   "assets": {

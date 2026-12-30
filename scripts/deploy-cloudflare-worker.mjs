@@ -49,4 +49,4 @@ if (shouldApplyRemoteMigrations) {
   );
 }
 
-runNpm(['run', 'deploy:cloudflare:worker']);
+runNpm(['run', 'deploy:cloudflare:worker:raw']);

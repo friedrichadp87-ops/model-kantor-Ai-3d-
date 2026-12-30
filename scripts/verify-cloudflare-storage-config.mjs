@@ -11,13 +11,16 @@ const migrationPanel = readFileSync('src/components/CloudflareMigrationPanel.tsx
 const settingsDrawer = readFileSync('src/components/ProviderSettingsDrawer.tsx', 'utf8');
 const deployScript = readFileSync('scripts/deploy-cloudflare-worker.mjs', 'utf8');
 
-assert.equal(config.name, 'kantor-ai-3d-worker');
+assert.equal(config.name, 'kantor-ai-3d');
 assert.equal(config.d1_databases?.[0]?.binding, 'DB');
 assert.equal(config.d1_databases?.[0]?.database_name, 'kantor-ai-3d-prod');
 assert.equal(config.d1_databases?.[0]?.database_id, '055000c0-dfa4-47d5-8928-f7bd64c6b1c0');
 assert.equal(config.d1_databases?.[0]?.migrations_dir, './migrations');
 assert.ok(packageJson.scripts['db:migrate:remote']?.includes('migrations apply DB --remote'));
 assert.equal(packageJson.scripts.deploy, 'node scripts/deploy-cloudflare-worker.mjs');
+assert.equal(packageJson.scripts['deploy:cloudflare:worker'], 'node scripts/deploy-cloudflare-worker.mjs');
+assert.ok(packageJson.scripts['deploy:cloudflare:worker:raw']?.includes('wrangler deploy --config wrangler.worker.jsonc'));
+assert.ok(deployScript.includes("['run', 'deploy:cloudflare:worker:raw']"));
 assert.ok(deployScript.includes("branch === 'main'"));
 assert.ok(deployScript.includes("process.env.APPLY_REMOTE_D1_MIGRATIONS === 'true'"));
 assert.ok(deployScript.includes("['run', 'db:migrate:remote']"));
